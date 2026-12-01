@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+pydantic
+pydantic-settings
+python-dotenv
+oracledb
+apscheduler
+passlib[bcrypt]
+python-jose[cryptography]
+pytest
+httpx
