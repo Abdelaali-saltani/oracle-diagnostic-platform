@@ -14,31 +14,14 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.pyd
-*.so
-
-# Python packaging
-build/
-dist/
-*.egg-info/
-.eggs/
-pip-wheel-metadata/
 
 # Testing and coverage
 .pytest_cache/
 .coverage
 .coverage.*
 htmlcov/
-coverage.xml
-*.cover
 
-# Type checking, linting and tooling
-.mypy_cache/
-.ruff_cache/
-.pytype/
-.tox/
-.nox/
-
-# Runtime database files
+# SQLite runtime files
 data/*.db
 data/*.db-*
 data/*.sqlite
@@ -46,21 +29,18 @@ data/*.sqlite3
 *.db-journal
 *.sqlite-journal
 
-# Logs and runtime files
+# Logs
 *.log
 logs/
-*.pid
 
-# IDE and editor settings
+# IDE files
 .vscode/
 .idea/
 *.code-workspace
 
-# Windows files
+# Operating-system files
 Thumbs.db
 Desktop.ini
-
-# macOS files
 .DS_Store
 
 # Temporary and backup files
