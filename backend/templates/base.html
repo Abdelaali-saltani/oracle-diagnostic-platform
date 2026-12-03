@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Oracle Diagnostic Platform{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+</head>
+<body data-page="{{ active_page|default('') }}">
+  <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="/">Oracle Diagnostics</a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse"
+              data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false"
+              aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="mainNav">
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+          <li class="nav-item">
+            <a class="nav-link {% if active_page == 'overview' %}active{% endif %}" href="/">Overview</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if active_page == 'incidents' %}active{% endif %}" href="/incidents">Incidents</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if active_page == 'history' %}active{% endif %}" href="/history">History</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if active_page == 'approvals' %}active{% endif %}" href="/approvals">Approvals</a>
+          </li>
+        </ul>
+        <span class="navbar-text text-light small">
+          {{ user.username }}
+          <span class="badge text-bg-secondary ms-1">{{ user.role }}</span>
+        </span>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container-fluid py-4">
+    <div id="notifications" aria-live="polite"></div>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="container-fluid text-muted small py-3 border-top mt-4">
+    Read-only diagnostics. Corrective actions are recorded, approved by a human and never executed.
+  </footer>
+
+  <script src="{{ url_for('static', path='vendor/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ url_for('static', path='vendor/chart.umd.js') }}"></script>
+  {% block scripts %}{% endblock %}
+  <script src="{{ url_for('static', path='js/app.js') }}"></script>
+</body>
+</html>

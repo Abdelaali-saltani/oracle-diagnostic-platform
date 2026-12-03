@@ -1,0 +1,280 @@
+"""Jinja2/Bootstrap dashboard pages (Person 3).
+
+Every page requires the same HTTP Basic authentication as the API; there is no
+unauthenticated page.  Values are rendered with Jinja2 auto-escaping and the
+small amount of JavaScript only uses ``textContent`` for dynamic database
+values.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.templating import Jinja2Templates
+
+from backend import pipeline
+from backend.approvals.approval_manager import list_decisions, list_pending_approvals
+from backend.database.sqlite_db import fetch_one
+from backend.incidents.incident_manager import IncidentManager, NotFound
+from backend.security import AuthenticatedUser, require_viewer
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+router = APIRouter(tags=["pages"])
+manager = IncidentManager()
+
+Status = Literal["OPEN", "ACKNOWLEDGED", "UNDER_INVESTIGATION", "RESOLVED"]
+Severity = Literal["INFO", "WARNING", "CRITICAL"]
+
+
+def _render(
+    request: Request,
+    name: str,
+    user: AuthenticatedUser,
+    active_page: str,
+    context: dict[str, Any] | None = None,
+    status_code: int = 200,
+):
+    payload = {
+        "request": request,
+        "user": user,
+        "active_page": active_page,
+        "is_admin": user.is_admin,
+    }
+    payload.update(context or {})
+    return templates.TemplateResponse(
+        request=request, name=name, context=payload, status_code=status_code
+    )
+
+
+def _error(
+    request: Request,
+    user: AuthenticatedUser,
+    active_page: str,
+    status_code: int,
+    message: str,
+):
+    return _render(
+        request,
+        "error.html",
+        user,
+        active_page,
+        {"status_code": status_code, "message": message},
+        status_code=status_code,
+    )
+
+
+def _field(obj: Any, name: str, default: Any = None) -> Any:
+    if isinstance(obj, dict):
+        return obj.get(name, default)
+    return getattr(obj, name, default)
+
+
+def _count(sql: str) -> int:
+    try:
+        row = fetch_one(sql)
+        return int(row["value"]) if row else 0
+    except Exception:  # pragma: no cover - dashboard must still render
+        return 0
+
+
+def _pretty(value: Any) -> str:
+    try:
+        return json.dumps(value, indent=2, default=str)
+    except (TypeError, ValueError):  # pragma: no cover - defensive
+        return str(value)
+
+
+@router.get("/")
+def overview(
+    request: Request,
+    user: AuthenticatedUser = Depends(require_viewer),
+):
+    scheduler = getattr(request.app.state, "scheduler", None)
+    scheduler_status = scheduler.status() if scheduler is not None else None
+    last_run = scheduler.last_run() if scheduler is not None else None
+
+    metrics_payload = pipeline.latest_metrics()
+    metrics = (metrics_payload or {}).get("metrics") or {}
+    latest_result = pipeline.latest.get("result")
+
+    cpu_name = next((key for key in metrics if "cpu" in key.lower()), None)
+    cpu_metric = metrics.get(cpu_name) if cpu_name else None
+    cpu_history = list(_field(_field(cpu_metric, "metadata", {}) or {}, "history", []) or [])
+
+    tablespaces = []
+    for key, metric in metrics.items():
+        lowered = key.lower()
+        if "tablespace" in lowered or lowered.startswith("ts.") or "ts_" in lowered:
+            tablespaces.append(
+                {
+                    "name": key,
+                    "value": _field(metric, "value"),
+                    "unit": _field(metric, "unit", "%") or "%",
+                    "status": _field(metric, "status", "OK"),
+                }
+            )
+
+    open_count = _count(
+        "SELECT COUNT(*) AS value FROM incidents WHERE status <> 'RESOLVED'"
+    )
+    critical_count = _count(
+        "SELECT COUNT(*) AS value FROM incidents "
+        "WHERE status <> 'RESOLVED' AND severity = 'CRITICAL'"
+    )
+    resolved_count = _count(
+        "SELECT COUNT(*) AS value FROM incidents WHERE status = 'RESOLVED'"
+    )
+
+    if metrics:
+        oracle_state = (
+            "connected"
+            if _field(latest_result, "status") == "SUCCESS"
+            else "degraded"
+        )
+    else:
+        oracle_state = "unavailable"
+
+    overview_data = {
+        "available": bool(metrics),
+        "refresh_ms": 15000,
+        "cpu_history": cpu_history,
+        "tablespace_labels": [row["name"] for row in tablespaces],
+        "tablespace_values": [row["value"] for row in tablespaces],
+    }
+
+    return _render(
+        request,
+        "overview.html",
+        user,
+        "overview",
+        {
+            "scheduler_status": scheduler_status,
+            "last_run": last_run,
+            "metrics_available": bool(metrics),
+            "oracle_state": oracle_state,
+            "cpu_name": cpu_name,
+            "cpu_value": _field(cpu_metric, "value"),
+            "cpu_status": _field(cpu_metric, "status", "UNAVAILABLE"),
+            "tablespaces": tablespaces,
+            "open_count": open_count,
+            "critical_count": critical_count,
+            "resolved_count": resolved_count,
+            "recent_incidents": manager.list_incidents(limit=10, include_resolved=True),
+            "overview_data": overview_data,
+        },
+    )
+
+
+@router.get("/incidents")
+def incidents(
+    request: Request,
+    status: Status | None = None,
+    severity: Severity | None = None,
+    incident_type: str | None = None,
+    user: AuthenticatedUser = Depends(require_viewer),
+):
+    incidents_list = manager.list_incidents(
+        status=status,
+        severity=severity,
+        incident_type=incident_type,
+        limit=200,
+    )
+    return _render(
+        request,
+        "incidents.html",
+        user,
+        "incidents",
+        {
+            "incidents": incidents_list,
+            "filters": {
+                "status": status or "",
+                "severity": severity or "",
+                "incident_type": incident_type or "",
+            },
+        },
+    )
+
+
+@router.get("/incidents/{incident_id}")
+def incident_details(
+    request: Request,
+    incident_id: int,
+    user: AuthenticatedUser = Depends(require_viewer),
+):
+    try:
+        incident = manager.get_incident(incident_id)
+    except NotFound:
+        return _error(
+            request, user, "incidents", 404, f"Incident {incident_id} was not found."
+        )
+
+    decisions = {
+        decision["recommendation_id"]: decision
+        for decision in incident.get("decisions", [])
+    }
+    return _render(
+        request,
+        "incident_details.html",
+        user,
+        "incidents",
+        {
+            "incident": incident,
+            "decisions": decisions,
+            "first_evidence_json": _pretty(incident["evidence"].get("first", {})),
+            "current_evidence_json": _pretty(incident["evidence"].get("current", {})),
+        },
+    )
+
+
+@router.get("/history")
+def history(
+    request: Request,
+    user: AuthenticatedUser = Depends(require_viewer),
+):
+    rows = manager.list_incidents(limit=200, include_resolved=True)
+    incidents_full = []
+    for row in rows:
+        try:
+            incidents_full.append(manager.get_incident(row["id"]))
+        except NotFound:
+            continue
+    return _render(
+        request,
+        "history.html",
+        user,
+        "history",
+        {
+            "incidents": incidents_full,
+            "resolved_count": sum(
+                1 for item in incidents_full if item["status"] == "RESOLVED"
+            ),
+            "false_positive_count": sum(
+                1 for item in incidents_full if item["false_positive"]
+            ),
+            "recurrence_count": sum(
+                1 for item in incidents_full if item["occurrence_count"] > 1
+            ),
+        },
+    )
+
+
+@router.get("/approvals")
+def approvals(
+    request: Request,
+    user: AuthenticatedUser = Depends(require_viewer),
+):
+    return _render(
+        request,
+        "approvals.html",
+        user,
+        "approvals",
+        {
+            "pending": list_pending_approvals(limit=200),
+            "decisions": list_decisions(limit=200),
+        },
+    )

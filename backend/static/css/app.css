@@ -1,0 +1,178 @@
+:root {
+  --app-bg: #f4f6f8;
+  --app-border: rgba(15, 23, 42, 0.08);
+}
+
+body {
+  background: var(--app-bg);
+  color: #1f2937;
+}
+
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.navbar .nav-link.active {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}
+
+.card {
+  border: 1px solid var(--app-border);
+  border-radius: 0.6rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.card-header {
+  background: #ffffff;
+  border-bottom: 1px solid var(--app-border);
+  font-weight: 600;
+}
+
+.metric-value {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.table > :not(caption) > * > * {
+  padding: 0.6rem 0.75rem;
+}
+
+.json-snapshot {
+  max-height: 22rem;
+  overflow: auto;
+  margin: 0;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.empty-state {
+  color: #475569;
+}
+
+/* Severity uses both colour and text. */
+.severity-info {
+  background: #0dcaf0;
+  color: #00323d;
+}
+
+.severity-warning {
+  background: #ffc107;
+  color: #3d2b00;
+}
+
+.severity-critical {
+  background: #dc3545;
+  color: #ffffff;
+}
+
+.severity-unknown {
+  background: #6c757d;
+  color: #ffffff;
+}
+
+/* Incident lifecycle statuses. */
+.status-open {
+  background: #0d6efd;
+  color: #ffffff;
+}
+
+.status-acknowledged {
+  background: #6c757d;
+  color: #ffffff;
+}
+
+.status-under-investigation {
+  background: #6f42c1;
+  color: #ffffff;
+}
+
+.status-resolved {
+  background: #198754;
+  color: #ffffff;
+}
+
+.status-unknown {
+  background: #adb5bd;
+  color: #212529;
+}
+
+/* Recommendation statuses. */
+.status-pending {
+  background: #fd7e14;
+  color: #ffffff;
+}
+
+.status-approved {
+  background: #198754;
+  color: #ffffff;
+}
+
+.status-rejected {
+  background: #dc3545;
+  color: #ffffff;
+}
+
+.status-not-required {
+  background: #e2e8f0;
+  color: #1f2937;
+}
+
+/* Metric statuses. */
+.metric-status-ok {
+  background: #198754;
+  color: #ffffff;
+}
+
+.metric-status-failed {
+  background: #dc3545;
+  color: #ffffff;
+}
+
+.metric-status-unavailable {
+  background: #6c757d;
+  color: #ffffff;
+}
+
+.metric-status-unknown {
+  background: #adb5bd;
+  color: #212529;
+}
+
+a:focus-visible,
+button:focus-visible,
+.btn:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #0d6efd;
+  outline-offset: 2px;
+}
+
+details > summary {
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .metric-value {
+    font-size: 1.5rem;
+  }
+
+  .table-responsive {
+    font-size: 0.875rem;
+  }
+
+  .json-snapshot {
+    max-height: 16rem;
+    font-size: 0.75rem;
+  }
+}

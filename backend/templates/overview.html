@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% from "_macros.html" import severity_badge, status_badge, metric_status_badge %}
+
+{% block title %}Overview — Oracle Diagnostic Platform{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-1">Overview</h1>
+    <p class="text-muted mb-0">Live monitoring status and recent incidents.</p>
+  </div>
+  <div class="text-muted small">
+    Last refreshed: <span id="last-updated">page load</span>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h2 class="h6 text-uppercase text-muted">Oracle</h2>
+        <p class="mb-1 fs-5">
+          {% if oracle_state == 'connected' %}
+          <span class="badge text-bg-success">Connected</span>
+          {% elif oracle_state == 'degraded' %}
+          <span class="badge text-bg-warning">Degraded</span>
+          {% else %}
+          <span class="badge text-bg-secondary">Unavailable</span>
+          {% endif %}
+        </p>
+        <p class="small text-muted mb-0">
+          {% if oracle_state == 'unavailable' %}
+          Person 1's Oracle gateway has not produced metrics yet.
+          {% elif oracle_state == 'degraded' %}
+          Some metrics failed; auto-clear only uses fully evaluated rules.
+          {% else %}
+          Metrics are flowing from the monitoring pipeline.
+          {% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h2 class="h6 text-uppercase text-muted">Scheduler</h2>
+        <p class="mb-1 fs-5">
+          {% if scheduler_status and scheduler_status.thread_alive %}
+          <span class="badge text-bg-success">Running</span>
+          {% elif scheduler_status and scheduler_status.enabled %}
+          <span class="badge text-bg-warning">Degraded</span>
+          {% else %}
+          <span class="badge text-bg-secondary">Stopped</span>
+          {% endif %}
+        </p>
+        <p class="small text-muted mb-0">
+          {% if scheduler_status %}
+          Interval {{ scheduler_status.interval_s }}s · {{ scheduler_status.skipped_count }} skipped overlap(s)
+          {% else %}
+          Scheduler status is unavailable.
+          {% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h2 class="h6 text-uppercase text-muted">Unresolved incidents</h2>
+        <p class="metric-value mb-1">{{ open_count }}</p>
+        <p class="small text-muted mb-0">{{ critical_count }} critical · {{ resolved_count }} resolved</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h2 class="h6 text-uppercase text-muted">Last cycle</h2>
+        <p class="mb-1">
+          {% if last_run %}
+          <span class="badge text-bg-dark">{{ last_run.status }}</span>
+          {% else %}
+          <span class="badge text-bg-secondary">No run yet</span>
+          {% endif %}
+        </p>
+        <p class="small text-muted mb-0">
+          {% if last_run %}
+          {{ last_run.started_at }}{% if last_run.duration_ms is not none %} · {{ last_run.duration_ms }} ms{% endif %}
+          {% else %}
+          Waiting for the first monitoring cycle.
+          {% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-12 col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>CPU usage</span>
+        {{ metric_status_badge(cpu_status) }}
+      </div>
+      <div class="card-body">
+        <p class="metric-value mb-1">
+          <span id="cpu-value">{% if cpu_value is not none %}{{ cpu_value }}{% else %}—{% endif %}</span>
+          <span class="fs-6 text-muted">%</span>
+        </p>
+        <p class="small text-muted mb-0">
+          {% if cpu_name %}{{ cpu_name }}{% else %}No CPU metric collected yet.{% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-8">
+    <div class="card h-100">
+      <div class="card-header">Tablespaces</div>
+      <div class="card-body p-0">
+        {% if tablespaces %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr><th>Tablespace</th><th>Usage</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              {% for item in tablespaces %}
+              <tr>
+                <td class="text-break">{{ item.name }}</td>
+                <td>{{ item.value if item.value is not none else '—' }}{{ item.unit }}</td>
+                <td>{{ metric_status_badge(item.status) }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="empty-state p-4">
+          <p class="mb-1 fw-semibold">No tablespace metrics yet.</p>
+          <p class="small text-muted mb-0">
+            Tablespace usage appears after Person 1's collector completes a cycle.
+          </p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-12 col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">CPU history</div>
+      <div class="card-body">
+        {% if metrics_available and overview_data.cpu_history %}
+        <canvas id="cpu-chart" height="180" aria-label="CPU history chart" role="img"></canvas>
+        {% else %}
+        <div class="empty-state">
+          <p class="mb-1 fw-semibold">No CPU history available.</p>
+          <p class="small text-muted mb-0">Charts populate after successful metric collections.</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">Tablespace usage</div>
+      <div class="card-body">
+        {% if metrics_available and overview_data.tablespace_labels %}
+        <canvas id="tablespace-chart" height="180" aria-label="Tablespace usage chart" role="img"></canvas>
+        {% else %}
+        <div class="empty-state">
+          <p class="mb-1 fw-semibold">No tablespace chart available.</p>
+          <p class="small text-muted mb-0">The chart appears when tablespace metrics are collected.</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span>Recent incidents</span>
+    {% if is_admin %}
+    <button type="button" class="btn btn-sm btn-outline-primary" data-collect>
+      Run monitoring cycle now
+    </button>
+    {% endif %}
+  </div>
+  <div class="card-body p-0">
+    {% if recent_incidents %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>ID</th><th>Severity</th><th>Type</th><th>Status</th>
+            <th>Occurrences</th><th>Last detected</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for incident in recent_incidents %}
+          <tr>
+            <td>{{ incident.id }}</td>
+            <td>{{ severity_badge(incident.severity) }}</td>
+            <td class="text-break">{{ incident.incident_type }}</td>
+            <td>{{ status_badge(incident.status) }}</td>
+            <td>{{ incident.occurrence_count }}</td>
+            <td class="text-nowrap">{{ incident.last_detected_at }}</td>
+            <td><a class="btn btn-sm btn-outline-secondary" href="/incidents/{{ incident.id }}">Details</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state p-4">
+      <p class="mb-1 fw-semibold">No incidents recorded yet.</p>
+      <p class="small text-muted mb-0">A finding from Person 2 will create the first incident.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<script id="overview-data" type="application/json">{{ overview_data|tojson }}</script>
+{% endblock %}

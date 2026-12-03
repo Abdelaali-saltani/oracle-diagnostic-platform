@@ -79,8 +79,25 @@ work directly to `main`.
 
 ## Current status
 
-- The project structure exists.
-- The Python environment has been tested.
-- Most application source files are still empty.
-- `DIAG_MONITOR` must be created and granted the required read-only Oracle permissions.
-- The application is not yet runnable.
+- The project structure exists and the Python environment has been tested.
+- Person 3's application layer is implemented: SQLite persistence, incident
+  lifecycle, approvals, HTTP Basic auth, monitoring scheduler, FastAPI REST
+  API, Jinja2/Bootstrap dashboard, tests and benchmark.
+- Person 1 (Oracle collection) and Person 2 (diagnostic rules) are still in
+  progress. The application starts in a `degraded` state and records failed
+  monitoring cycles until those interfaces are available; it never fabricates
+  metrics or findings.
+- `DIAG_MONITOR` must be created and granted the required read-only Oracle
+  permissions.
+
+Run the application after creating `.env` and password hashes:
+
+```powershell
+python -m scripts.make_password_hash
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000/ (HTTP Basic login) or
+http://127.0.0.1:8000/docs. Do not use `--reload`, which would start a second
+scheduler. See `docs/api.md`, `docs/scheduler.md`, `docs/dashboard.md` and
+`docs/person3_report.md`.

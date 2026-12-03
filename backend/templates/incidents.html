@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_macros.html" import severity_badge, status_badge %}
+
+{% block title %}Incidents — Oracle Diagnostic Platform{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-1">Incidents</h1>
+    <p class="text-muted mb-0">Unresolved incidents, filterable by status, severity and type.</p>
+  </div>
+  <a class="btn btn-outline-secondary" href="/history">View history</a>
+</div>
+
+<form method="get" action="/incidents" class="card card-body mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-md-3">
+      <label class="form-label" for="filter-status">Status</label>
+      <select class="form-select" id="filter-status" name="status">
+        <option value="">All unresolved</option>
+        {% for value in ['OPEN', 'ACKNOWLEDGED', 'UNDER_INVESTIGATION', 'RESOLVED'] %}
+        <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-3">
+      <label class="form-label" for="filter-severity">Severity</label>
+      <select class="form-select" id="filter-severity" name="severity">
+        <option value="">All severities</option>
+        {% for value in ['CRITICAL', 'WARNING', 'INFO'] %}
+        <option value="{{ value }}" {% if filters.severity == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-4">
+      <label class="form-label" for="filter-type">Incident type</label>
+      <input class="form-control" id="filter-type" name="incident_type"
+             value="{{ filters.incident_type }}" placeholder="e.g. HIGH_CPU">
+    </div>
+    <div class="col-12 col-md-2 d-flex gap-2">
+      <button class="btn btn-primary w-100" type="submit">Filter</button>
+      <a class="btn btn-outline-secondary" href="/incidents">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="card">
+  <div class="card-body p-0">
+    {% if incidents %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>ID</th><th>Severity</th><th>Type</th><th>Description</th>
+            <th>Status</th><th>Occurrences</th><th>First detected</th>
+            <th>Last detected</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for incident in incidents %}
+          <tr>
+            <td>{{ incident.id }}</td>
+            <td>{{ severity_badge(incident.severity) }}</td>
+            <td class="text-break">{{ incident.incident_type }}</td>
+            <td class="text-break">{{ incident.description }}</td>
+            <td>{{ status_badge(incident.status) }}</td>
+            <td>{{ incident.occurrence_count }}</td>
+            <td class="text-nowrap">{{ incident.first_detected_at }}</td>
+            <td class="text-nowrap">{{ incident.last_detected_at }}</td>
+            <td><a class="btn btn-sm btn-outline-secondary" href="/incidents/{{ incident.id }}">Details</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state p-5 text-center">
+      <p class="mb-1 fw-semibold">No incidents match these filters.</p>
+      <p class="small text-muted mb-3">Try clearing the filters or run a monitoring cycle.</p>
+      <a class="btn btn-sm btn-outline-primary" href="/incidents">Clear filters</a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
