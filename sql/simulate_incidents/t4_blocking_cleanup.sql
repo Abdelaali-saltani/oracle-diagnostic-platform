@@ -1,0 +1,2 @@
+ROLLBACK;
+DROP TABLE lock_demo PURGE;
