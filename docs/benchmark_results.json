@@ -1,0 +1,62 @@
+{
+  "generated_at": "2026-12-03T12:24:07.529726+00:00",
+  "base_url": "http://127.0.0.1:8011",
+  "username": "admin",
+  "requests_per_endpoint": 50,
+  "warmup_per_endpoint": 3,
+  "results": [
+    {
+      "endpoint": "/api/health",
+      "requests": 50,
+      "successes": 50,
+      "failures": 0,
+      "latency_ms": {
+        "average_ms": 12.74,
+        "median_ms": 12.369,
+        "p95_ms": 15.497,
+        "max_ms": 20.06
+      }
+    },
+    {
+      "endpoint": "/api/metrics/latest",
+      "requests": 50,
+      "successes": 50,
+      "failures": 0,
+      "latency_ms": {
+        "average_ms": 6.952,
+        "median_ms": 6.664,
+        "p95_ms": 9.28,
+        "max_ms": 10.979
+      }
+    },
+    {
+      "endpoint": "/api/incidents",
+      "requests": 50,
+      "successes": 50,
+      "failures": 0,
+      "latency_ms": {
+        "average_ms": 18.979,
+        "median_ms": 13.278,
+        "p95_ms": 50.63,
+        "max_ms": 124.292
+      }
+    },
+    {
+      "endpoint": "/api/approvals/pending",
+      "requests": 50,
+      "successes": 50,
+      "failures": 0,
+      "latency_ms": {
+        "average_ms": 12.714,
+        "median_ms": 11.925,
+        "p95_ms": 16.846,
+        "max_ms": 20.24
+      }
+    }
+  ],
+  "overall": {
+    "requests": 200,
+    "successes": 200,
+    "failures": 0
+  }
+}

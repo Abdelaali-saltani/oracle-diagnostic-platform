@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% from "_macros.html" import severity_badge %}
+
+{% block title %}Approvals — Oracle Diagnostic Platform{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-1">Approvals</h1>
+    <p class="text-muted mb-0">Human decisions for corrective recommendations. Nothing is executed automatically.</p>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">Pending recommendations</div>
+  <div class="card-body p-0">
+    {% if pending %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Recommendation</th><th>Incident</th><th>Severity</th><th>Cause</th>
+            <th>Action</th><th>Risk</th><th>Created</th>
+            {% if is_admin %}<th>Decision</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in pending %}
+          <tr>
+            <td>{{ row.id }}</td>
+            <td>
+              <a href="/incidents/{{ row.incident_id }}">#{{ row.incident_id }}</a>
+              <div class="small text-muted text-break">{{ row.incident_type }}</div>
+            </td>
+            <td>{{ severity_badge(row.severity) }}</td>
+            <td class="text-break">{{ row.probable_cause or '—' }}</td>
+            <td class="text-break">{{ row.recommended_action }}</td>
+            <td>{{ row.risk }}</td>
+            <td class="text-nowrap">{{ row.created_at }}</td>
+            {% if is_admin %}
+            <td>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-success"
+                        data-decision="approve" data-recommendation-id="{{ row.id }}">Approve</button>
+                <button type="button" class="btn btn-sm btn-outline-danger"
+                        data-decision="reject" data-recommendation-id="{{ row.id }}">Reject</button>
+              </div>
+            </td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state p-5 text-center">
+      <p class="mb-1 fw-semibold">No recommendations are waiting for a decision.</p>
+      <p class="small text-muted mb-0">Corrective recommendations appear here when an incident is detected.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">Decision history</div>
+  <div class="card-body p-0">
+    {% if decisions %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Recommendation</th><th>Incident</th><th>Type</th><th>Decision</th>
+            <th>By</th><th>When</th><th>Comment</th><th>Executed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for decision in decisions %}
+          <tr>
+            <td>{{ decision.recommendation_id }}</td>
+            <td><a href="/incidents/{{ decision.incident_id }}">#{{ decision.incident_id }}</a></td>
+            <td class="text-break">{{ decision.incident_type }}</td>
+            <td>
+              <span class="badge {% if decision.decision == 'APPROVED' %}text-bg-success{% else %}text-bg-danger{% endif %}">
+                {{ decision.decision }}
+              </span>
+            </td>
+            <td>{{ decision.decided_by }}</td>
+            <td class="text-nowrap">{{ decision.decided_at }}</td>
+            <td class="text-break">{{ decision.comment or '—' }}</td>
+            <td><span class="badge text-bg-secondary">No</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state p-5 text-center">
+      <p class="mb-1 fw-semibold">No decisions recorded yet.</p>
+      <p class="small text-muted mb-0">Approvals and rejections are audited here.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if is_admin %}
+<div class="modal fade" id="decision-modal" tabindex="-1" aria-labelledby="decision-title" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="decision-title">Recommendation decision</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted">
+          A comment is required to reject. Decisions are audited and never execute Oracle SQL.
+        </p>
+        <label class="form-label" for="decision-comment">Comment</label>
+        <textarea class="form-control" id="decision-comment" maxlength="500" rows="3"
+                  placeholder="Reason for the decision"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="decision-submit">Record decision</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
