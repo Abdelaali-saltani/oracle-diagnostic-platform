@@ -1,7 +1,11 @@
 """CPU collector (Person 1).
 
-Metric: ``cpu.instance_usage_pct`` — a chronological list of instance CPU
-percentage samples used by the sustained-high-CPU rule (R1).
+Metrics:
+
+* ``cpu.instance_usage_pct`` — a chronological list of instance CPU
+  percentage samples used by the sustained-high-CPU rule (R1).
+* ``cpu.host_utilization_pct`` — host CPU utilization used as supporting
+  evidence by R1.
 """
 
 from __future__ import annotations
@@ -14,12 +18,14 @@ from backend.collector._common import (
     normalize_rows,
     parse_datetime,
     to_float,
+    to_int,
 )
 from backend.config import Settings, get_settings
 from backend.database.oracle_connection import OracleUnavailable, run_query
 from backend.models import Metric, MetricStatus
 
 METRIC_NAME = "cpu.instance_usage_pct"
+HOST_METRIC_NAME = "cpu.host_utilization_pct"
 
 # ``V$SYSMETRIC_HISTORY`` is empty when queried from a PDB; the container-aware
 # view exposes the current container's history both in a PDB and in the CDB
@@ -47,6 +53,25 @@ SELECT {_CPU_PERCENT.format(alias='h')} AS usage_pct,
 FROM v$sysmetric_history h
 WHERE h.metric_name = 'CPU Usage Per Sec'
 ORDER BY h.begin_time DESC
+""".strip()
+
+HOST_CPU_SQL = """
+SELECT value AS usage_pct
+FROM v$sysmetric
+WHERE metric_name = 'Host CPU Utilization (%)'
+  AND intsize_csec BETWEEN 5000 AND 7000
+""".strip()
+
+CPU_COUNT_SQL = """
+SELECT TO_NUMBER(value) AS cpu_count
+FROM v$parameter
+WHERE name = 'cpu_count'
+""".strip()
+
+OS_CPU_COUNT_SQL = """
+SELECT value AS cpu_count
+FROM v$osstat
+WHERE stat_name = 'NUM_CPUS'
 """.strip()
 
 
@@ -81,14 +106,40 @@ def parse_cpu_samples(rows: Any) -> list[dict[str, Any]]:
     return samples
 
 
+def parse_host_cpu(rows: Any) -> float | None:
+    """Return the first numeric host CPU utilization percentage."""
+    for row in normalize_rows(rows):
+        usage = to_float(
+            first_value(row, "usage_pct", "host_cpu_pct", "value")
+        )
+        if usage is not None:
+            return round(float(usage), 2)
+    return None
+
+
+def parse_cpu_count(rows: Any) -> int | None:
+    """Return the first positive CPU count from parameter or OS stat rows."""
+    for row in normalize_rows(rows):
+        count = to_int(first_value(row, "cpu_count", "value"))
+        if count is not None and count > 0:
+            return count
+    return None
+
+
 class CpuCollector:
-    """Collect the recent instance CPU percentage history."""
+    """Collect instance CPU history and supporting host CPU information."""
 
     name = "cpu"
     metric_name = METRIC_NAME
-    required_metrics = (METRIC_NAME,)
+    metric_names = (METRIC_NAME, HOST_METRIC_NAME)
+    required_metrics = metric_names
 
     def collect(self, settings: Settings | None = None) -> Metric:
+        return self._instance_metric(settings)
+
+    def _instance_metric(
+        self, settings: Settings | None = None, cpu_count: int | None = None
+    ) -> Metric:
         settings = settings or get_settings()
         limit = max(12, settings.cpu_sustained_samples * 4)
 
@@ -103,25 +154,118 @@ class CpuCollector:
 
         samples = parse_cpu_samples(rows)
         if not samples:
+            metadata: dict[str, Any] = {
+                "reason": "No CPU history samples were returned",
+                "instance_id": settings.oracle_db_id,
+            }
+            if cpu_count is not None:
+                metadata["cpu_count"] = cpu_count
             return Metric(
                 name=METRIC_NAME,
                 value=[],
                 status=MetricStatus.UNAVAILABLE,
                 unit="%",
-                metadata={
-                    "reason": "No CPU history samples were returned",
-                    "instance_id": settings.oracle_db_id,
-                },
+                metadata=metadata,
             )
+
+        metadata = {
+            "samples": samples,
+            "sample_count": len(samples),
+            "instance_id": settings.oracle_db_id,
+            "source": source,
+        }
+        if cpu_count is not None:
+            metadata["cpu_count"] = cpu_count
         return Metric(
             name=METRIC_NAME,
             value=[sample["value"] for sample in samples],
             status=MetricStatus.OK,
             unit="%",
-            metadata={
-                "samples": samples,
-                "sample_count": len(samples),
-                "instance_id": settings.oracle_db_id,
-                "source": source,
-            },
+            metadata=metadata,
         )
+
+    def _cpu_count(self, settings: Settings) -> int | None:
+        try:
+            rows = run_query(CPU_COUNT_SQL, fetch_limit=1, settings=settings)
+            count = parse_cpu_count(rows)
+            if count is not None:
+                return count
+        except Exception:
+            pass
+
+        try:
+            rows = run_query(OS_CPU_COUNT_SQL, fetch_limit=1, settings=settings)
+            return parse_cpu_count(rows)
+        except Exception:
+            return None
+
+    def _host_metric(
+        self, settings: Settings, cpu_count: int | None = None
+    ) -> Metric:
+        rows = run_query(HOST_CPU_SQL, fetch_limit=1, settings=settings)
+        usage = parse_host_cpu(rows)
+        metadata: dict[str, Any] = {
+            "instance_id": settings.oracle_db_id,
+            "source": "V$SYSMETRIC",
+        }
+        if cpu_count is not None:
+            metadata["cpu_count"] = cpu_count
+        if usage is None:
+            return Metric(
+                name=HOST_METRIC_NAME,
+                value=None,
+                status=MetricStatus.UNAVAILABLE,
+                unit="%",
+                metadata={
+                    **metadata,
+                    "reason": "No host CPU utilization sample was returned",
+                },
+            )
+        return Metric(
+            name=HOST_METRIC_NAME,
+            value=usage,
+            status=MetricStatus.OK,
+            unit="%",
+            metadata=metadata,
+        )
+
+    def collect_metrics(
+        self, settings: Settings | None = None
+    ) -> list[Metric]:
+        settings = settings or get_settings()
+        cpu_count = self._cpu_count(settings)
+        metrics: list[Metric] = []
+
+        try:
+            metrics.append(self._instance_metric(settings, cpu_count))
+        except Exception as exc:
+            metrics.append(
+                Metric(
+                    name=METRIC_NAME,
+                    value=None,
+                    status=MetricStatus.FAILED,
+                    error=f"{exc.__class__.__name__}: {exc}",
+                    metadata={
+                        "instance_id": settings.oracle_db_id,
+                        "source": "V$CON_SYSMETRIC_HISTORY",
+                    },
+                )
+            )
+
+        try:
+            metrics.append(self._host_metric(settings, cpu_count))
+        except Exception as exc:
+            metrics.append(
+                Metric(
+                    name=HOST_METRIC_NAME,
+                    value=None,
+                    status=MetricStatus.FAILED,
+                    error=f"{exc.__class__.__name__}: {exc}",
+                    metadata={
+                        "instance_id": settings.oracle_db_id,
+                        "source": "V$SYSMETRIC",
+                    },
+                )
+            )
+
+        return metrics

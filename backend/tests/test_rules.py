@@ -115,6 +115,103 @@ def test_rules_skip_unavailable_and_failed_metrics():
     assert failed.outcome.error
 
 
+def test_high_cpu_evidence_includes_supporting_metrics():
+    top_sql = [
+        {
+            "sql_id": "sql_1",
+            "parsing_schema_name": "APP",
+            "executions": 10,
+            "cpu_seconds": 30.5,
+            "elapsed_seconds": 45.0,
+            "buffer_gets": 1000,
+            "sql_text": "select 1 from dual",
+        },
+        {
+            "sql_id": "sql_2",
+            "parsing_schema_name": "APP",
+            "executions": 5,
+            "cpu_seconds": 20.0,
+            "elapsed_seconds": 25.0,
+            "buffer_gets": 500,
+            "sql_text": "select 2 from dual",
+        },
+        {
+            "sql_id": "sql_3",
+            "parsing_schema_name": "APP",
+            "executions": 2,
+            "cpu_seconds": 10.0,
+            "elapsed_seconds": 15.0,
+            "buffer_gets": 250,
+            "sql_text": "select 3 from dual",
+        },
+        {
+            "sql_id": "sql_4",
+            "parsing_schema_name": "APP",
+            "executions": 1,
+            "cpu_seconds": 5.0,
+            "elapsed_seconds": 6.0,
+            "buffer_gets": 100,
+            "sql_text": "select 4 from dual",
+        },
+    ]
+    metrics = {
+        "cpu.instance_usage_pct": metric(
+            "cpu", [91.0, 92.0, 93.0], metadata={"cpu_count": 4}
+        ),
+        "cpu.host_utilization_pct": metric("host_cpu", 96.5),
+        "sessions.counts": metric("sessions", {"active": 6, "inactive": 2, "total": 8}),
+        "query.top_sql_cpu": metric("top_sql", top_sql),
+    }
+
+    evaluation = HighCpuRule().evaluate(metrics, SETTINGS)
+
+    assert evaluation.outcome.state is RuleState.EVALUATED
+    finding = evaluation.findings[0]
+    assert finding.severity == "CRITICAL"
+    assert finding.evidence["cpu_count"] == 4
+    assert finding.evidence["host_cpu_pct"] == 96.5
+    assert finding.evidence["active_sessions"] == 6
+    assert finding.evidence["top_sql_by_cpu"] == top_sql[:3]
+    assert finding.evidence["source_views"] == [
+        "V$SYSMETRIC_HISTORY",
+        "V$SQL",
+        "V$SESSION",
+    ]
+
+
+def test_high_cpu_evidence_handles_missing_supporting_metrics():
+    evaluation = HighCpuRule().evaluate(
+        {"cpu.instance_usage_pct": metric("cpu", [91.0, 92.0, 93.0])}, SETTINGS
+    )
+
+    assert evaluation.outcome.state is RuleState.EVALUATED
+    finding = evaluation.findings[0]
+    assert finding.evidence["cpu_count"] is None
+    assert finding.evidence["host_cpu_pct"] is None
+    assert finding.evidence["active_sessions"] is None
+    assert finding.evidence["top_sql_by_cpu"] == []
+
+
+def test_high_cpu_evidence_ignores_failed_supporting_metrics():
+    metrics = {
+        "cpu.instance_usage_pct": metric(
+            "cpu", [91.0, 92.0, 93.0], metadata={"cpu_count": 2}
+        ),
+        "cpu.host_utilization_pct": metric("host_cpu", None, "FAILED"),
+        "sessions.counts": metric("sessions", None, "FAILED"),
+        "query.top_sql_cpu": metric("top_sql", None, "FAILED"),
+    }
+
+    evaluation = HighCpuRule().evaluate(metrics, SETTINGS)
+
+    assert evaluation.outcome.state is RuleState.EVALUATED
+    finding = evaluation.findings[0]
+    assert finding.evidence["cpu_count"] == 2
+    assert finding.evidence["host_cpu_pct"] is None
+    assert finding.evidence["active_sessions"] is None
+    assert finding.evidence["top_sql_by_cpu"] == []
+
+
 # ----------------------------------------------------------------------
 # R2 — tablespaces
 # ----------------------------------------------------------------------

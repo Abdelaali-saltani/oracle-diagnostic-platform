@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -11,6 +12,7 @@ from backend import pipeline
 from backend.api import incidents_router
 from backend.database import sqlite_db
 from backend.incidents.incident_manager import IncidentManager
+from backend.models import Metric
 from backend.scheduler import MonitoringScheduler
 from backend.security import hash_password
 
@@ -99,6 +101,51 @@ def _last_collection_run() -> dict:
     )
 
 
+def _denied_audits() -> list[dict]:
+    return sqlite_db.fetch_all(
+        "SELECT * FROM audit_logs WHERE outcome = 'DENIED' ORDER BY id"
+    )
+
+
+def _status_metric(
+    name: str,
+    value: Any,
+    *,
+    status: str = "OK",
+    error: str | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> Metric:
+    return Metric(
+        name=name,
+        value=value,
+        status=status,
+        metadata=metadata or {},
+        error=error,
+    )
+
+
+def _cached_status_metrics() -> dict[str, Metric]:
+    return {
+        "db.status": _status_metric(
+            "db.status",
+            {
+                "database_name": "ORCL",
+                "open_mode": "READ WRITE",
+                "instance_status": "OPEN",
+            },
+            metadata={
+                "db.name": "ORCL",
+                "db.startup_time": "2026-11-26T13:52:24",
+            },
+        ),
+        "instance.status": _status_metric(
+            "instance.status",
+            "OPEN",
+            metadata={"instance_name": "orcl", "startup_time": "2026-11-26T13:52:24"},
+        ),
+    }
+
+
 # ----------------------------------------------------------------------
 # Health and authentication
 # ----------------------------------------------------------------------
@@ -182,6 +229,64 @@ def test_viewer_cannot_mutate(client):
         ).status_code
         == 403
     )
+
+
+def test_denied_admin_action_does_not_execute(client):
+    incident_id = _seed()
+
+    response = client.post(
+        f"/api/incidents/{incident_id}/acknowledge",
+        auth=VIEWER,
+        json={"note": "viewer must not change this"},
+    )
+
+    assert response.status_code == 403
+    incident = IncidentManager().get_incident(incident_id)
+    assert incident["status"] == "OPEN"
+    assert all(
+        row["new_status"] != "ACKNOWLEDGED" for row in incident["status_history"]
+    )
+
+
+def test_denied_admin_action_is_audited(client):
+    incident_id = _seed()
+
+    response = client.post(
+        f"/api/incidents/{incident_id}/acknowledge",
+        auth=VIEWER,
+        json={},
+    )
+
+    assert response.status_code == 403
+    audits = _denied_audits()
+    assert len(audits) == 1
+    audit = audits[0]
+    assert audit["actor"] == "viewer"
+    assert audit["action"] == "ADMIN_REQUIRED"
+    assert audit["outcome"] == "DENIED"
+    assert audit["entity_type"] == "HTTP_ROUTE"
+    details = json.loads(audit["details_json"])
+    assert details["attempted_action"] == (
+        f"POST /api/incidents/{incident_id}/acknowledge"
+    )
+    assert details["method"] == "POST"
+    assert details["path"] == f"/api/incidents/{incident_id}/acknowledge"
+    assert details["required_role"] == "ADMIN"
+    assert details["user_role"] == "VIEWER"
+
+
+def test_admin_action_succeeds_without_denied_audit(client):
+    incident_id = _seed()
+
+    response = client.post(
+        f"/api/incidents/{incident_id}/acknowledge",
+        auth=ADMIN,
+        json={"note": "administrator approved"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ACKNOWLEDGED"
+    assert _denied_audits() == []
 
 
 # ----------------------------------------------------------------------
@@ -445,6 +550,87 @@ def test_metrics_latest_reports_a_degraded_result(client):
     body = response.json()
     assert body["available"] is False
     assert body["result"]["status"] == "FAILED"
+
+
+def test_database_status_requires_authentication(client):
+    response = client.get("/api/database/status")
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"].startswith("Basic")
+
+
+def test_database_status_returns_cached_metrics(client, monkeypatch):
+    from backend.database import oracle_connection
+
+    def unexpected_oracle_call(*args, **kwargs):
+        raise AssertionError("The status endpoint must not query Oracle")
+
+    monkeypatch.setattr(oracle_connection, "check_health", unexpected_oracle_call)
+    monkeypatch.setattr(oracle_connection, "run_query", unexpected_oracle_call)
+    pipeline.latest["metrics"] = _cached_status_metrics()
+
+    response = client.get("/api/database/status", auth=VIEWER)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "connected": True,
+        "database": "ORCL",
+        "open_mode": "READ WRITE",
+        "instance_status": "OPEN",
+        "error": None,
+    }
+
+
+def test_database_status_reports_missing_metrics(client):
+    response = client.get("/api/database/status", auth=VIEWER)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "connected": False,
+        "database": None,
+        "open_mode": None,
+        "instance_status": None,
+        "error": (
+            "db.status metric is missing; instance.status metric is missing"
+        ),
+    }
+
+
+def test_database_status_reports_a_missing_instance_metric(client):
+    metrics = _cached_status_metrics()
+    metrics.pop("instance.status")
+    pipeline.latest["metrics"] = metrics
+
+    response = client.get("/api/database/status", auth=VIEWER)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "connected": False,
+        "database": "ORCL",
+        "open_mode": "READ WRITE",
+        "instance_status": None,
+        "error": "instance.status metric is missing",
+    }
+
+
+def test_database_status_reports_collector_failure(client):
+    pipeline.latest["metrics"] = {
+        "db.status": Metric.failed("db.status", "ORA-12541: no listener"),
+        "instance.status": Metric.failed(
+            "instance.status", "ORA-12541: no listener"
+        ),
+    }
+
+    response = client.get("/api/database/status", auth=VIEWER)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "connected": False,
+        "database": None,
+        "open_mode": None,
+        "instance_status": None,
+        "error": "ORA-12541: no listener",
+    }
 
 
 def test_collect_triggers_one_cycle(client):

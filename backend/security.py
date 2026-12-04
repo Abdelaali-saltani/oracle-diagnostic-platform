@@ -19,15 +19,18 @@ import base64
 import binascii
 import hashlib
 import hmac
+import logging
 import secrets
 from dataclasses import dataclass
 from functools import lru_cache
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi import status as http_status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from backend.settings import get_settings
+
+log = logging.getLogger(__name__)
 
 HASH_ALGORITHM = "pbkdf2_sha256"
 HASH_NAME = "sha256"
@@ -286,12 +289,40 @@ def require_viewer(
 
 
 def require_admin(
+    request: Request,
     user: AuthenticatedUser = Depends(get_current_user),
 ) -> AuthenticatedUser:
-    """Allow ADMIN only; raise HTTP 403 for viewers."""
+    """Allow ADMIN only; audit the attempt and raise HTTP 403 for viewers."""
     if not has_role(user, ROLE_ADMIN):
+        _audit_denied_admin(user, request)
         raise HTTPException(
             status_code=http_status.HTTP_403_FORBIDDEN,
             detail="Administrator role required",
         )
     return user
+
+
+def _audit_denied_admin(user: AuthenticatedUser, request: Request) -> None:
+    """Record a denied administrative attempt without exposing credentials."""
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", None) or request.url.path
+    attempted_action = f"{request.method} {request.url.path}"
+    try:
+        from backend.database.sqlite_db import audit_action
+
+        audit_action(
+            actor=user.username[:50],
+            action="ADMIN_REQUIRED",
+            entity_type="HTTP_ROUTE",
+            details={
+                "attempted_action": attempted_action,
+                "method": request.method,
+                "path": request.url.path,
+                "route": route_path,
+                "required_role": ROLE_ADMIN,
+                "user_role": user.role,
+            },
+            outcome="DENIED",
+        )
+    except Exception:
+        log.exception("Could not record denied administrative access")

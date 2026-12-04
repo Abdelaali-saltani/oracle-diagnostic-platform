@@ -31,6 +31,7 @@ Dependencies live in `backend/security.py`:
 | Method | Path | Role | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/health` | public | Application, SQLite, Oracle, scheduler and last-run status (always HTTP 200). |
+| GET | `/api/database/status` | viewer | Cached database and instance status from the latest cycle; never queries Oracle. |
 | GET | `/api/metrics/latest` | viewer | Latest collection; `404` before the first cycle. |
 | POST | `/api/metrics/collect` | admin | Run one cycle now; `409` if one is running. |
 | GET | `/api/incidents` | viewer | Unresolved incidents with `status`, `severity`, `incident_type`, `limit`, `offset` filters. |

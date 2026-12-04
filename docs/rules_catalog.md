@@ -52,6 +52,15 @@ Sustained high CPU can increase query response time, delay transactions, slow ba
 
 A chronological list of Oracle instance CPU percentage samples.
 
+**Supporting metrics**
+
+These metrics enrich R1 evidence only. Missing or failed supporting metrics do not skip the rule, change its severity, or fabricate a value.
+
+- `cpu.host_utilization_pct` from `V$SYSMETRIC` metric `Host CPU Utilization (%)`
+- `query.top_sql_cpu` from `V$SQL` for the top SQL IDs by CPU in the recent window
+- `sessions.counts` from `V$SESSION` for the active-session count
+- `cpu_count` metadata on `cpu.instance_usage_pct`, sourced from `V$PARAMETER` with `V$OSSTAT` fallback
+
 **Oracle source views**
 
 - `V$SYSMETRIC`
@@ -98,6 +107,11 @@ All 3 consecutive samples are greater than or equal to 90 percent.
 - Critical threshold
 - Highest sample
 - Latest sample
+- CPU count when available
+- Host CPU percentage when available
+- Active session count when available
+- Top three SQL statements by CPU when available
+- Source views
 - Instance identifier
 
 **Fingerprint**

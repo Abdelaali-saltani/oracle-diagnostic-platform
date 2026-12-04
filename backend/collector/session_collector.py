@@ -1,7 +1,8 @@
-"""Blocking-session collector (Person 1).
+"""Session collector (Person 1).
 
-Metric: ``sessions.blocking`` — blocker/victim relationships from V$SESSION,
-consumed by rule R4 which builds the root-blocker graph.
+Metrics: ``sessions.counts`` (active/inactive user-session counts) and
+``sessions.blocking`` (blocker/victim relationships from V$SESSION, consumed by
+rule R4 which builds the root-blocker graph).
 """
 
 from __future__ import annotations
@@ -18,7 +19,16 @@ from backend.config import Settings, get_settings
 from backend.database.oracle_connection import run_query
 from backend.models import Metric, MetricStatus
 
+COUNTS_METRIC_NAME = "sessions.counts"
 METRIC_NAME = "sessions.blocking"
+
+SESSION_COUNTS_SQL = """
+SELECT status,
+       COUNT(*) AS cnt
+FROM v$session
+WHERE type = 'USER'
+GROUP BY status
+""".strip()
 
 BLOCKING_SESSIONS_SQL = """
 SELECT s.sid AS blocker_sid,
@@ -77,15 +87,51 @@ def parse_blocking_sessions(rows: Any) -> list[dict[str, Any]]:
     return relationships
 
 
+def parse_session_counts(rows: Any) -> dict[str, int]:
+    """Normalize V$SESSION status counts into the roadmap structure."""
+    by_status: dict[str, int] = {}
+    for row in normalize_rows(rows):
+        status = to_text(first_value(row, "status", "session_status")).upper()
+        if not status:
+            continue
+        count = to_int(first_value(row, "cnt", "count", "session_count"))
+        if count is None:
+            continue
+        by_status[status] = by_status.get(status, 0) + max(0, count)
+
+    return {
+        "active": by_status.get("ACTIVE", 0),
+        "inactive": by_status.get("INACTIVE", 0),
+        "total": sum(by_status.values()),
+    }
+
+
 class SessionCollector:
-    """Collect the current blocker/victim session relationships."""
+    """Collect user-session counts and blocker/victim relationships."""
 
     name = "sessions"
     metric_name = METRIC_NAME
-    required_metrics = (METRIC_NAME,)
+    metric_names = (COUNTS_METRIC_NAME, METRIC_NAME)
+    required_metrics = metric_names
 
-    def collect(self, settings: Settings | None = None) -> Metric:
-        settings = settings or get_settings()
+    def _counts_metric(self, settings: Settings) -> Metric:
+        rows = run_query(SESSION_COUNTS_SQL, settings=settings)
+        counts = parse_session_counts(rows)
+        return Metric(
+            name=COUNTS_METRIC_NAME,
+            value=counts,
+            status=MetricStatus.OK,
+            unit="",
+            metadata={
+                "active": counts["active"],
+                "inactive": counts["inactive"],
+                "total": counts["total"],
+                "instance_id": settings.oracle_db_id,
+                "source": "V$SESSION",
+            },
+        )
+
+    def _blocking_metric(self, settings: Settings) -> Metric:
         rows = run_query(BLOCKING_SESSIONS_SQL, settings=settings)
         relationships = parse_blocking_sessions(rows)
         return Metric(
@@ -99,3 +145,30 @@ class SessionCollector:
                 "source": "V$SESSION",
             },
         )
+
+    def _failed_metric(self, name: str, exc: Exception, settings: Settings) -> Metric:
+        return Metric.failed(
+            name,
+            f"{type(exc).__name__}: {exc}",
+            instance_id=settings.oracle_db_id,
+            source="V$SESSION",
+        )
+
+    def collect_metrics(self, settings: Settings | None = None) -> list[Metric]:
+        """Read both session metrics independently so one failure cannot hide the other."""
+        settings = settings or get_settings()
+        builders = (
+            (COUNTS_METRIC_NAME, self._counts_metric),
+            (METRIC_NAME, self._blocking_metric),
+        )
+        metrics: list[Metric] = []
+        for name, builder in builders:
+            try:
+                metrics.append(builder(settings))
+            except Exception as exc:
+                metrics.append(self._failed_metric(name, exc, settings))
+        return metrics
+
+    def collect(self, settings: Settings | None = None) -> Metric:
+        """Return the blocking metric (backwards-compatible API)."""
+        return self.collect_metrics(settings)[1]

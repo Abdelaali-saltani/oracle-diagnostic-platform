@@ -2,7 +2,7 @@
 
 | Module | Responsibility |
 | --- | --- |
-| `health_router.py` | Public `GET /api/health`; aggregates SQLite, Oracle, scheduler and last-run state. Always returns HTTP 200 with `status: "ok"` or `"degraded"`. |
+| `health_router.py` | Public `GET /api/health` and viewer-only `GET /api/database/status`. Health aggregates SQLite, Oracle, scheduler and last-run state; status maps cached `db.status` and `instance.status` metrics without a new Oracle query. |
 | `metrics_router.py` | `GET /api/metrics/latest` and admin-only `POST /api/metrics/collect`. |
 | `incidents_router.py` | Incident list/history/detail and admin acknowledge/investigate/resolve/false-positive transitions. |
 | `approvals_router.py` | Pending/history plus admin approve/reject. `{id}` is the recommendation id. |

@@ -2,10 +2,22 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from typing import Any, Mapping
 
-from backend.diagnostics.base_rule import BaseRule, ValueEvaluation, setting
-from backend.models import Severity
+from backend.diagnostics.base_rule import (
+    BaseRule,
+    RuleEvaluation,
+    ValueEvaluation,
+    metric_status,
+    metric_value,
+    setting,
+)
+from backend.models import MetricStatus, Severity
+
+_SUPPORTING_METRICS: ContextVar[Mapping[str, Any]] = ContextVar(
+    "high_cpu_supporting_metrics", default={}
+)
 
 
 def _to_float(value: Any) -> float | None:
@@ -13,6 +25,49 @@ def _to_float(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _to_int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _ok_metric(metrics: Any, name: str) -> Any:
+    if not isinstance(metrics, Mapping):
+        return None
+    metric = metrics.get(name)
+    if metric is None or metric_status(metric) is not MetricStatus.OK:
+        return None
+    return metric
+
+
+def _host_cpu_pct(metrics: Any) -> float | None:
+    metric = _ok_metric(metrics, "cpu.host_utilization_pct")
+    if metric is None:
+        return None
+    return _to_float(metric_value(metric))
+
+
+def _active_sessions(metrics: Any) -> int | None:
+    metric = _ok_metric(metrics, "sessions.counts")
+    if metric is None:
+        return None
+    value = metric_value(metric)
+    if isinstance(value, Mapping):
+        value = value.get("active")
+    return _to_int(value)
+
+
+def _top_sql_by_cpu(metrics: Any) -> list[Mapping[str, Any]]:
+    metric = _ok_metric(metrics, "query.top_sql_cpu")
+    if metric is None:
+        return []
+    value = metric_value(metric)
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [row for row in value if isinstance(row, Mapping)][:3]
 
 
 def _extract(value: Any, metric: Any) -> tuple[list[float], list[Any]]:
@@ -66,9 +121,22 @@ class HighCpuRule(BaseRule):
         "High parsing or compilation workload",
     )
 
+    def evaluate(
+        self, metrics: Mapping[str, Any], settings: Any = None
+    ) -> RuleEvaluation:
+        token = _SUPPORTING_METRICS.set(metrics if isinstance(metrics, Mapping) else {})
+        try:
+            return super().evaluate(metrics, settings)
+        finally:
+            _SUPPORTING_METRICS.reset(token)
+
     def evaluate_value(
-        self, value: Any, settings: Any, metric: Any = None
+        self,
+        value: Any,
+        settings: Any,
+        metric: Any = None,
     ) -> ValueEvaluation:
+        metrics = _SUPPORTING_METRICS.get()
         samples, timestamps = _extract(value, metric)
         required = max(1, int(setting(settings, "cpu_sustained_samples", 3)))
         warn = float(setting(settings, "cpu_warn_pct", 80.0))
@@ -93,6 +161,16 @@ class HighCpuRule(BaseRule):
             return ValueEvaluation(findings=[])
 
         db_id = setting(settings, "oracle_db_id", "ORCL") or "ORCL"
+        metadata = (
+            metric.get("metadata")
+            if isinstance(metric, Mapping)
+            else getattr(metric, "metadata", None)
+        )
+        cpu_count = (
+            _to_int(metadata.get("cpu_count"))
+            if isinstance(metadata, Mapping)
+            else None
+        )
         evidence = {
             "samples": recent,
             "timestamps": recent_timestamps,
@@ -102,6 +180,11 @@ class HighCpuRule(BaseRule):
             "critical_threshold_pct": crit,
             "highest_sample_pct": max(recent),
             "latest_sample_pct": recent[-1],
+            "cpu_count": cpu_count,
+            "host_cpu_pct": _host_cpu_pct(metrics),
+            "active_sessions": _active_sessions(metrics),
+            "top_sql_by_cpu": _top_sql_by_cpu(metrics),
+            "source_views": ["V$SYSMETRIC_HISTORY", "V$SQL", "V$SESSION"],
             "instance_id": db_id,
         }
         threshold = crit if severity is Severity.CRITICAL else warn
