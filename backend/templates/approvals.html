@@ -87,7 +87,11 @@
             <td>{{ decision.decided_by }}</td>
             <td class="text-nowrap">{{ decision.decided_at }}</td>
             <td class="text-break">{{ decision.comment or '—' }}</td>
-            <td><span class="badge text-bg-secondary">No</span></td>
+            <td>
+              <span class="badge {% if decision.execution_performed %}text-bg-danger{% else %}text-bg-secondary{% endif %}">
+                {{ 'Yes' if decision.execution_performed else 'No' }}
+              </span>
+            </td>
           </tr>
           {% endfor %}
         </tbody>

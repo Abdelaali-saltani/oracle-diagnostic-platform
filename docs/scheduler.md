@@ -90,6 +90,7 @@ prevention, failure survival, auto-clear safety and start/stop.
 
 ## Limitation
 
-When Person 1/2 are absent, `run_cycle()` returns a `FAILED` result explaining
-that integration is not implemented. No synthetic metrics or findings are
-invented.
+When Oracle is unreachable or the collector modules cannot be loaded,
+`run_cycle()` returns a `FAILED` result and the scheduler records the cycle.
+No synthetic metrics or findings are invented, and a rule that did not run
+never auto-clears an incident.

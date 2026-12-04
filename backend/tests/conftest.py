@@ -7,9 +7,19 @@ connection.
 
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from backend.database import sqlite_db
+
+
+@pytest.fixture(autouse=True)
+def _no_live_oracle(monkeypatch):
+    """Keep the suite hermetic even when a developer has a real .env file."""
+    for name in list(os.environ):
+        if name.startswith("ORACLE_"):
+            monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture

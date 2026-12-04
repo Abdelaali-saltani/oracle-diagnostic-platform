@@ -3,7 +3,7 @@
 All values below were produced by running the application and tests in this
 repository. Nothing is hand-filled or estimated.
 
-Environment: Windows, Python 3.14.4, FastAPI 0.136.1, Starlette 1.0.0,
+Environment: Windows, Python 3.13.3, FastAPI 0.165.0, Starlette 1.10.0,
 SQLite (WAL), local loopback server. Date: 2026-12-03.
 
 ## Test suite
@@ -13,18 +13,19 @@ python -m pytest backend/tests -q
 ```
 
 ```text
-199 passed in 26.59s
+254 passed, 1 warning in 18.05s
 ```
 
 Includes Person 3's 142 tests (database, incidents, security, approvals,
-pipeline, scheduler, API, pages) and Person 2's existing 57 recommendation
-tests.
+pipeline, scheduler, API, pages), Person 2's 57 recommendation tests, 41
+deterministic rule tests and 14 record-parsing tests. No test requires a live
+Oracle database.
 
 ## Live server checks
 
 The app was started on `127.0.0.1:8011` with a temporary database and
-`MONITORING_ENABLED=false`; Oracle is absent because Person 1 is not
-implemented.
+`MONITORING_ENABLED=false`; Oracle is unavailable because no credentials were
+configured in the verification environment.
 
 ```powershell
 $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8011/api/health
@@ -34,7 +35,7 @@ $r.Content
 
 ```text
 HEALTH_STATUS=200
-{"status":"degraded","application":{"name":"Oracle Diagnostic Platform","version":"1.0.0"},"oracle_connected":false,"oracle_error":"Oracle health check is not implemented yet","sqlite_connected":true,"scheduler_running":false,"last_cycle_started_at":null,"last_cycle_ms":null,"oracle":{"connected":false,"error":"Oracle health check is not implemented yet"},"sqlite":{"connected":true},"scheduler":{"enabled":false,"thread_alive":false,"cycle_in_progress":false,"interval_s":60,"last_cycle_id":null,"last_started_at":null,"last_finished_at":null,"last_status":null,"last_error":null,"skipped_count":0},"last_run":null}
+{"status":"degraded","application":{"name":"Oracle Diagnostic Platform","version":"1.0.0"},"oracle_connected":false,"oracle_error":"Oracle credentials are not configured","sqlite_connected":true,"scheduler_running":false,"last_cycle_started_at":null,"last_cycle_ms":null,"oracle":{"connected":false,"error":"Oracle credentials are not configured"},"sqlite":{"connected":true},"scheduler":null,"last_run":null}
 ```
 
 | Check | Result |
@@ -111,5 +112,5 @@ python -m scripts.benchmark_api --requests 50 --prepare-cycle `
 ```
 
 `--prepare-cycle` runs one cycle so `/api/metrics/latest` has a recorded
-result. Without Person 1/2 that cycle is intentionally `FAILED`; the endpoint
-then returns `200` with `available: false`.
+result. Without Oracle credentials that cycle is intentionally `FAILED`; the
+endpoint then returns `200` with `available: false`.

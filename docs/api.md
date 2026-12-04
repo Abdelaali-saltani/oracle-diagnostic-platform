@@ -71,10 +71,10 @@ have an approval row yet.
 
 ## Degraded behaviour
 
-If Person 1's Oracle gateway is absent, `/api/health` returns HTTP 200 with
-`status: "degraded"`, `oracle_connected: false` and an explanatory
-`oracle_error`. The scheduler still runs and records failed cycles; the app
-starts normally.
+If the Oracle gateway cannot connect (missing credentials, listener down), the
+endpoint returns HTTP 200 with `status: "degraded"`, `oracle_connected: false`
+and an explanatory `oracle_error`. The scheduler still runs and records failed
+cycles; the app starts normally.
 
 ## Testing
 

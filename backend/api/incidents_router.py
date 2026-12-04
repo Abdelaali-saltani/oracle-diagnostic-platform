@@ -49,7 +49,7 @@ def incident_history(
 ) -> list[dict[str, Any]]:
     """All incidents, resolved included, with their full history."""
     rows = manager.list_incidents(limit=limit, offset=offset, include_resolved=True)
-    return [manager.get_incident(row["id"]) for row in rows]
+    return manager.get_incidents([row["id"] for row in rows])
 
 
 @router.get("/{incident_id}")

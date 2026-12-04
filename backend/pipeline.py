@@ -61,6 +61,10 @@ class CycleResult:
             "cycle_id": self.cycle_id,
             "duration_ms": self.duration_ms,
             "findings_count": len(self.findings),
+            "evaluated_incident_types": list(self.evaluated_incident_types),
+            "oracle_ok": self.oracle_ok,
+            "metrics_ok": self.metrics_ok,
+            "metrics_failed": self.metrics_failed,
             "error_message": self.error_message,
         }
 
@@ -137,8 +141,13 @@ def _evaluated_types(outcomes: Mapping[str, Any]) -> list[str]:
     for key, outcome in outcomes.items():
         state = (_get(outcome, "state", "") or "")
         state = getattr(state, "value", state)
-        if str(state).upper() in _EVALUATED_STATES:
-            evaluated.append(str(key).upper())
+        if str(state).upper() not in _EVALUATED_STATES:
+            continue
+        # Prefer the outcome's own incident type over the dictionary key so a
+        # rule cannot accidentally make a differently-keyed rule auto-clear.
+        incident_type = _get(outcome, "incident_type", None) or key
+        if incident_type:
+            evaluated.append(str(incident_type).upper())
     return sorted(set(evaluated))
 
 
@@ -156,7 +165,12 @@ def _with_recommendations(finding: Any) -> Any:
         engine_class = _load(
             "backend.recommendations.recommendation_engine", "RecommendationEngine"
         )
-        recommendations = engine_class().recommend(str(incident_type))
+        recommendation_engine = engine_class()
+        recommend_for = getattr(recommendation_engine, "recommend_for", None)
+        if callable(recommend_for):
+            recommendations = recommend_for(finding)
+        else:  # pragma: no cover - compatibility with older engine builds
+            recommendations = recommendation_engine.recommend(str(incident_type))
     except Exception:
         log.warning("Could not build recommendations for %s", incident_type)
         return finding
@@ -177,16 +191,27 @@ def _with_recommendations(finding: Any) -> Any:
 
 
 def _oracle_ok(collection: Any, metrics: Mapping[str, Any]) -> bool:
-    try:
-        check_health = _load(
-            "backend.database.oracle_connection", "check_health"
+    """Report Oracle connectivity without making a successful cycle fail.
+
+    A live health probe wins.  If it cannot run (for example in a unit test or
+    when the gateway is not configured) usable collected metrics are the
+    evidence that Oracle was reachable during the cycle.
+    """
+    metrics_ok = bool(
+        collection is not None
+        and any(
+            _metric_status(metric) in {"OK", "SUCCESS"}
+            for metric in metrics.values()
         )
+    )
+    try:
+        check_health = _load("backend.database.oracle_connection", "check_health")
         health = check_health()
-        return bool(_get(health, "connected", False))
+        if bool(_get(health, "connected", False)):
+            return True
     except Exception:
-        return bool(collection is not None and any(
-            _metric_status(metric) in {"OK", "SUCCESS"} for metric in metrics.values()
-        ))
+        pass
+    return metrics_ok
 
 
 def _failed(cycle_id: str, started: float, message: str, **kwargs: Any) -> CycleResult:

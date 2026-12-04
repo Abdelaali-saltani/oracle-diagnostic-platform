@@ -90,7 +90,11 @@ def clean_latest():
     pipeline.reset_latest()
 
 
-def test_pipeline_reports_integration_unavailable():
+def test_pipeline_reports_integration_unavailable(monkeypatch):
+    # Replace the upstream modules with empty stand-ins so the lazy loader sees
+    # the integration as unavailable.
+    install_upstream(monkeypatch)
+
     result = pipeline.run_cycle()
 
     assert result.status == "FAILED"

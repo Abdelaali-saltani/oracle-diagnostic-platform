@@ -64,7 +64,12 @@ def health(request: Request) -> dict[str, Any]:
     scheduler_running = bool(
         scheduler_status.get("thread_alive") if scheduler_status else False
     )
-    status = "ok" if (sqlite_ok and oracle_ok and scheduler_running) else "degraded"
+    # A deliberately disabled scheduler is not a degraded state.
+    monitoring_expected = bool(
+        scheduler_status.get("enabled") if scheduler_status else False
+    )
+    scheduler_ok = scheduler_running or not monitoring_expected
+    status = "ok" if (sqlite_ok and oracle_ok and scheduler_ok) else "degraded"
 
     return {
         "status": status,

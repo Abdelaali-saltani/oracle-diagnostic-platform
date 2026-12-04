@@ -266,27 +266,33 @@ class MonitoringScheduler:
 
     def _record_skipped_overlap(self) -> None:
         now = utcnow_iso()
+        cycle_id = uuid.uuid4().hex[:12]
+        message = "Previous monitoring cycle still running"
         self._record_run(
-            cycle_id=uuid.uuid4().hex[:12],
+            cycle_id=cycle_id,
             started_at=now,
             finished_at=now,
             status="SKIPPED_OVERLAP",
             duration_ms=0,
             findings_count=0,
-            error_message="Previous monitoring cycle still running",
+            error_message=message,
             oracle_ok=self._last_oracle_ok,
             metrics_ok=0,
             metrics_failed=0,
         )
+        self.last_cycle_id = cycle_id
+        self.last_started_at = now
+        self.last_finished_at = now
         self.last_status = "SKIPPED_OVERLAP"
+        self.last_error = message
         self.last_result = {
-            "cycle_id": None,
+            "cycle_id": cycle_id,
             "status": "SKIPPED_OVERLAP",
             "started_at": now,
             "finished_at": now,
             "duration_ms": 0,
             "findings_count": 0,
-            "error_message": "Previous monitoring cycle still running",
+            "error_message": message,
         }
 
     @staticmethod

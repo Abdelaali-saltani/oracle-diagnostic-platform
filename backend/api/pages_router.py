@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Mapping
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.templating import Jinja2Templates
@@ -89,6 +89,106 @@ def _pretty(value: Any) -> str:
         return str(value)
 
 
+def _metric_scalar(value: Any) -> Any:
+    """Return the most recent value when a metric stores a sample list."""
+    if isinstance(value, (list, tuple)):
+        if not value:
+            return None
+        latest = value[-1]
+        if isinstance(latest, Mapping):
+            return latest.get("value", latest.get("used_pct"))
+        return latest
+    return value
+
+
+def _cpu_history(metric: Any) -> list[Any]:
+    metadata = _field(metric, "metadata", {}) or {}
+    samples = metadata.get("samples") if isinstance(metadata, Mapping) else None
+    if isinstance(samples, list):
+        history = []
+        for sample in samples:
+            if isinstance(sample, Mapping):
+                value = sample.get("value", sample.get("usage_pct"))
+            else:
+                value = sample
+            try:
+                history.append(float(value))
+            except (TypeError, ValueError):
+                continue
+        if history:
+            return history
+
+    value = _field(metric, "value")
+    if isinstance(value, (list, tuple)):
+        history = []
+        for item in value:
+            item = item.get("value") if isinstance(item, Mapping) else item
+            try:
+                history.append(float(item))
+            except (TypeError, ValueError):
+                continue
+        return history
+
+    configured = metadata.get("history") if isinstance(metadata, Mapping) else None
+    return list(configured) if isinstance(configured, list) else []
+
+
+def _tablespace_rows(metrics: Mapping[str, Any]) -> list[dict[str, Any]]:
+    from backend.settings import get_settings
+
+    settings = get_settings()
+
+    def status_for(used_pct: Any) -> str:
+        try:
+            value = float(used_pct)
+        except (TypeError, ValueError):
+            return "UNAVAILABLE"
+        if value >= settings.ts_crit_pct:
+            return "CRITICAL"
+        if value >= settings.ts_warn_pct:
+            return "WARNING"
+        return "OK"
+
+    rows: list[dict[str, Any]] = []
+    for key, metric in metrics.items():
+        value = _field(metric, "value")
+        if key == "storage.tablespaces" and isinstance(value, (list, tuple)):
+            for item in value:
+                if not isinstance(item, Mapping):
+                    continue
+                contents = str(item.get("contents") or "").upper()
+                if contents in {"TEMPORARY", "UNDO"}:
+                    continue
+                name = item.get("name") or item.get("tablespace_name")
+                if not name:
+                    continue
+                used_pct = item.get("used_pct", item.get("used_percent"))
+                rows.append(
+                    {
+                        "name": name,
+                        "value": _metric_scalar(used_pct),
+                        "unit": "%",
+                        "status": status_for(used_pct),
+                        "used_bytes": item.get("used_bytes"),
+                        "max_bytes": item.get("max_bytes"),
+                    }
+                )
+            continue
+
+        lowered = key.lower()
+        if "tablespace" in lowered or lowered.startswith("ts.") or "ts_" in lowered:
+            scalar = _metric_scalar(value)
+            rows.append(
+                {
+                    "name": key,
+                    "value": scalar,
+                    "unit": _field(metric, "unit", "%") or "%",
+                    "status": _field(metric, "status", "OK"),
+                }
+            )
+    return rows
+
+
 @router.get("/")
 def overview(
     request: Request,
@@ -104,20 +204,10 @@ def overview(
 
     cpu_name = next((key for key in metrics if "cpu" in key.lower()), None)
     cpu_metric = metrics.get(cpu_name) if cpu_name else None
-    cpu_history = list(_field(_field(cpu_metric, "metadata", {}) or {}, "history", []) or [])
+    cpu_value = _metric_scalar(_field(cpu_metric, "value"))
+    cpu_history = _cpu_history(cpu_metric)
 
-    tablespaces = []
-    for key, metric in metrics.items():
-        lowered = key.lower()
-        if "tablespace" in lowered or lowered.startswith("ts.") or "ts_" in lowered:
-            tablespaces.append(
-                {
-                    "name": key,
-                    "value": _field(metric, "value"),
-                    "unit": _field(metric, "unit", "%") or "%",
-                    "status": _field(metric, "status", "OK"),
-                }
-            )
+    tablespaces = _tablespace_rows(metrics)
 
     open_count = _count(
         "SELECT COUNT(*) AS value FROM incidents WHERE status <> 'RESOLVED'"
@@ -158,7 +248,7 @@ def overview(
             "metrics_available": bool(metrics),
             "oracle_state": oracle_state,
             "cpu_name": cpu_name,
-            "cpu_value": _field(cpu_metric, "value"),
+            "cpu_value": cpu_value,
             "cpu_status": _field(cpu_metric, "status", "UNAVAILABLE"),
             "tablespaces": tablespaces,
             "open_count": open_count,
@@ -237,12 +327,7 @@ def history(
     user: AuthenticatedUser = Depends(require_viewer),
 ):
     rows = manager.list_incidents(limit=200, include_resolved=True)
-    incidents_full = []
-    for row in rows:
-        try:
-            incidents_full.append(manager.get_incident(row["id"]))
-        except NotFound:
-            continue
+    incidents_full = manager.get_incidents([row["id"] for row in rows])
     return _render(
         request,
         "history.html",

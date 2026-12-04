@@ -3,7 +3,8 @@
 Oracle Diagnostic Platform, Project 21. This report covers only Person 3's
 application layer: persistence, incidents, approvals, authentication,
 scheduler, API, dashboard, tests and benchmark. Person 1 (Oracle collection)
-and Person 2 (diagnostic rules) remain external dependencies.
+and Person 2 (diagnostic rules) were implemented and integrated afterwards;
+their behaviour is documented in `docs/rules_catalog.md` and the README.
 
 ## 1. Delivered components
 
@@ -162,11 +163,11 @@ Tests require no Oracle instance or running server. SQLite tests use a
 temporary database; API and page tests use `TestClient`, low-cost PBKDF2 hashes
 (2,000 iterations) and mocked pipeline/upstream modules.
 
-Measured on 2026-12-03, Python 3.14.4, Windows:
+Measured on 2026-12-03, Python 3.13.3, Windows:
 
 ```text
 python -m pytest backend/tests -q
-199 passed in 26.59s
+254 passed, 1 warning in 18.05s
 ```
 
 Coverage by file:
@@ -182,7 +183,9 @@ Coverage by file:
 | `test_api.py` | 24 |
 | `test_pages.py` | 11 |
 | `test_recommendations.py` (Person 2, existing) | 57 |
-| **Total** | **199** |
+| `test_rules.py` (Person 2, R1-R5) | 41 |
+| `test_collector_parsing.py` (Person 1) | 14 |
+| **Total** | **254** |
 
 Notable assertions: duplicate active fingerprints are blocked, FIRST evidence
 survives redetection, unresolved recurrence creates a new incident, failed
@@ -213,17 +216,16 @@ SQLite WAL, 50 measured requests per endpoint after 3 warm-ups.
 
 Full JSON evidence: `docs/benchmark_results.json`. These are single-host
 loopback measurements, not a production capacity estimate. `--prepare-cycle`
-ran one intentionally degraded cycle (upstream modules absent) so
-`/api/metrics/latest` had a recorded result.
+ran one intentionally degraded cycle (upstream modules were absent at the
+time of the benchmark) so `/api/metrics/latest` had a recorded result.
 
 ## 10. Limitations and integration notes
 
-- Person 1 and Person 2 modules are currently absent/empty. The application
-  starts, reports `degraded`, and records `FAILED` monitoring cycles; it never
-  fabricates metrics or findings. End-to-end diagnosis requires their
-  implementations.
-- Person 3 uses `backend/settings.py` because Person 1's shared `config.py` is
-  empty. This avoids overwriting another member's file.
+- Person 1 collectors and Person 2 rules are implemented and unit-tested. When
+  Oracle is unreachable the application still starts, reports `degraded` and
+  records `FAILED` monitoring cycles; it never fabricates metrics or findings.
+- `backend/config.py` is now the single settings source. `backend/settings.py`
+  remains a compatibility shim that re-exports `Settings`/`get_settings`.
 - HTTP Basic is for the local demonstration only; production would require TLS
   and a different session/token strategy.
 - The scheduler is an in-process daemon thread. Run a single uvicorn worker

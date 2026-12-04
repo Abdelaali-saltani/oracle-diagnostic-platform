@@ -65,6 +65,8 @@ def _read(obj: Any, name: str, default: Any = None) -> Any:
 
 
 def _as_text(value: Any) -> str:
+    if value is None:
+        return ""
     value = getattr(value, "value", value)
     return str(value).strip()
 
@@ -628,6 +630,78 @@ class IncidentManager:
                 ).fetchall()
             ]
             return incident
+
+    def get_incidents(self, incident_ids: Iterable[int]) -> list[dict]:
+        """Return several incidents with children using a bounded number of queries.
+
+        This avoids the N+1 pattern in the history endpoint while preserving
+        the same shape as :meth:`get_incident`.
+        """
+        ids = [int(item) for item in incident_ids]
+        if not ids:
+            return []
+        placeholders = ",".join("?" for _ in ids)
+
+        with get_connection() as conn:
+            incidents: dict[int, dict] = {}
+            for row in conn.execute(
+                f"SELECT * FROM incidents WHERE id IN ({placeholders})", ids
+            ).fetchall():
+                incident = dict(row)
+                incident["probable_causes"] = json.loads(
+                    incident.get("probable_causes") or "[]"
+                )
+                incident["evidence"] = {
+                    "first": {},
+                    "current": {},
+                    "captured_at": {"first": None, "current": None},
+                }
+                incident["recommendations"] = []
+                incident["status_history"] = []
+                incident["decisions"] = []
+                incidents[int(incident["id"])] = incident
+
+            for item in conn.execute(
+                f"SELECT * FROM incident_evidence WHERE incident_id IN ({placeholders}) "
+                "ORDER BY id",
+                ids,
+            ).fetchall():
+                incident = incidents.get(int(item["incident_id"]))
+                if incident is None:
+                    continue
+                key = item["snapshot"].lower()
+                incident["evidence"][key] = json.loads(item["evidence_json"])
+                incident["evidence"]["captured_at"][key] = item["captured_at"]
+
+            for item in conn.execute(
+                f"SELECT * FROM recommendations WHERE incident_id IN ({placeholders}) "
+                "ORDER BY id",
+                ids,
+            ).fetchall():
+                incident = incidents.get(int(item["incident_id"]))
+                if incident is not None:
+                    incident["recommendations"].append(dict(item))
+
+            for item in conn.execute(
+                f"SELECT * FROM incident_status_history "
+                f"WHERE incident_id IN ({placeholders}) ORDER BY id",
+                ids,
+            ).fetchall():
+                incident = incidents.get(int(item["incident_id"]))
+                if incident is not None:
+                    incident["status_history"].append(dict(item))
+
+            for item in conn.execute(
+                f"SELECT a.*, r.incident_id AS incident_id FROM approvals a "
+                f"JOIN recommendations r ON r.id = a.recommendation_id "
+                f"WHERE r.incident_id IN ({placeholders}) ORDER BY a.id",
+                ids,
+            ).fetchall():
+                incident = incidents.get(int(item["incident_id"]))
+                if incident is not None:
+                    incident["decisions"].append(dict(item))
+
+        return [incidents[item] for item in ids if item in incidents]
 
     def list_incidents(
         self,

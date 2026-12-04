@@ -96,7 +96,10 @@ def test_malformed_hashes_are_rejected_safely(encoded):
 def test_tampered_hash_fails():
     encoded = hash_password(PASSWORD, iterations=FAST_ITERATIONS)
     algorithm, iterations, salt, derived = encoded.split("$")
-    tampered = "$".join([algorithm, iterations, salt, derived[:-1] + "A"])
+    index = len(derived) // 2
+    replacement = "A" if derived[index] != "A" else "B"
+    tampered_derived = derived[:index] + replacement + derived[index + 1 :]
+    tampered = "$".join([algorithm, iterations, salt, tampered_derived])
     assert verify_password(PASSWORD, tampered) is False
 
 

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 INVESTIGATE = "INVESTIGATE"
 CORRECTIVE = "CORRECTIVE"
@@ -60,6 +60,19 @@ class Recommendation:
             raise ValueError("Automatic execution must always be false")
         if self.risk not in _RISK_LEVELS:
             raise ValueError(f"Unsupported risk level: {self.risk!r}")
+
+    def to_dict(self) -> dict:
+        return {
+            "incident_type": self.incident_type,
+            "kind": self.kind,
+            "probable_causes": list(self.probable_causes),
+            "recommended_action": self.recommended_action,
+            "risk": self.risk,
+            "risk_explanation": self.risk_explanation,
+            "requires_approval": self.requires_approval,
+            "status": self.status,
+            "automatic_execution": self.automatic_execution,
+        }
 
 
 @dataclass(frozen=True)
@@ -257,3 +270,38 @@ class RecommendationEngine:
             )
             for action in template.actions
         ]
+
+    def recommend_for(self, finding) -> list[Recommendation]:
+        """Return recommendations enriched with a finding's evidence.
+
+        The generic incident-type catalogue remains the source of actions.  If
+        the finding carries probable causes in its evidence, those causes are
+        placed first so the operator sees the context that triggered the rule.
+        """
+        if isinstance(finding, dict):
+            incident_type = finding.get("incident_type")
+            evidence = finding.get("evidence") or {}
+        else:
+            incident_type = getattr(finding, "incident_type", None)
+            evidence = getattr(finding, "evidence", None) or {}
+
+        base = self.recommend(incident_type)
+        if not isinstance(evidence, dict):
+            return base
+
+        extra = evidence.get("probable_causes") or evidence.get("causes") or []
+        if isinstance(extra, str):
+            extra = [extra]
+        extra_causes = tuple(
+            str(cause).strip() for cause in extra if str(cause).strip()
+        )
+        if not extra_causes:
+            return base
+
+        enriched = []
+        for recommendation in base:
+            causes = tuple(
+                dict.fromkeys((*extra_causes, *recommendation.probable_causes))
+            )
+            enriched.append(replace(recommendation, probable_causes=causes))
+        return enriched
