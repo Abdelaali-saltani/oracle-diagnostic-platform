@@ -14,10 +14,15 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value).strip()
 
 
-def _read(row: Mapping[str, Any], *names: str, default: Any = None) -> Any:
+def _read(row: Any, *names: str, default: Any = None) -> Any:
     for name in names:
-        if name in row and row[name] is not None:
-            return row[name]
+        if isinstance(row, Mapping):
+            if name in row and row[name] is not None:
+                return row[name]
+        else:
+            value = getattr(row, name, None)
+            if value is not None:
+                return value
     return default
 
 
@@ -45,6 +50,12 @@ class InvalidObjectsRule(BaseRule):
     def evaluate_value(
         self, value: Any, settings: Any, metric: Any = None
     ) -> ValueEvaluation:
+        # Metrics can be passed directly or as collected Metric objects.
+        # Normalize both shapes before grouping invalid-object rows.
+        if hasattr(value, "value"):
+            value = getattr(value, "value")
+        if isinstance(value, Mapping):
+            value = value.get("value", value.get("objects", []))
         if value is None:
             return ValueEvaluation(data_sufficient=False, message="No invalid-object data")
         if not isinstance(value, (list, tuple)):

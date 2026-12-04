@@ -443,6 +443,9 @@ class IncidentManager:
 
     def _auto_clear(self, conn, evaluated: set[str], detected: set[str],
                     cycles_required: int, actor: str) -> list[int]:
+        if cycles_required <= 0:
+            return []
+
         rows = conn.execute(
             "SELECT id, incident_type, fingerprint, clear_cycles "
             "FROM incidents WHERE status <> 'RESOLVED'"

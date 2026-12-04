@@ -114,8 +114,8 @@ class Settings:
     def __post_init__(self) -> None:
         if self.monitor_interval_s < 1:
             raise ValueError("MONITOR_INTERVAL_SECONDS must be >= 1")
-        if self.auto_clear_cycles < 1:
-            raise ValueError("AUTO_CLEAR_CYCLES must be >= 1")
+        if self.auto_clear_cycles < 0:
+            raise ValueError("AUTO_CLEAR_CYCLES must be >= 0")
         if self.log_level not in _VALID_LOG_LEVELS:
             raise ValueError(f"LOG_LEVEL must be one of {sorted(_VALID_LOG_LEVELS)}")
         if not 1 <= self.oracle_port <= 65535:
