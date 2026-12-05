@@ -1,219 +1,747 @@
 {% extends "base.html" %}
+
 {% from "_macros.html" import severity_badge, status_badge %}
 
-{% block title %}Incident {{ incident.id }} — Oracle Diagnostic Platform{% endblock %}
+{% block title %}Incident #{{ incident.id }} | Oracle Diagnostic Platform{% endblock %}
 
 {% block content %}
-<div id="incident-page" data-incident-id="{{ incident.id }}">
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-      <a class="small text-decoration-none" href="/incidents">&larr; Back to incidents</a>
-      <h1 class="h3 mb-1 mt-1">Incident #{{ incident.id }}</h1>
-      <p class="text-muted mb-0 text-break">{{ incident.incident_type }}</p>
-    </div>
-    <div class="d-flex flex-wrap gap-2 align-items-center">
-      {{ severity_badge(incident.severity) }}
-      {{ status_badge(incident.status) }}
-      {% if incident.false_positive %}
-      <span class="badge text-bg-warning">False positive</span>
-      {% endif %}
-    </div>
-  </div>
 
-  <div class="row g-3 mb-3">
-    <div class="col-12 col-lg-8">
-      <div class="card h-100">
-        <div class="card-header">Description</div>
-        <div class="card-body">
-          <p class="mb-3 text-break">{{ incident.description }}</p>
-          <dl class="row small mb-0">
-            <dt class="col-sm-4">Fingerprint</dt>
-            <dd class="col-sm-8 text-break"><code>{{ incident.fingerprint }}</code></dd>
-            <dt class="col-sm-4">Rule</dt>
-            <dd class="col-sm-8 text-break">{{ incident.rule_id or '—' }}</dd>
-            <dt class="col-sm-4">Database</dt>
-            <dd class="col-sm-8 text-break">{{ incident.db_id or '—' }}</dd>
-            <dt class="col-sm-4">Occurrences</dt>
-            <dd class="col-sm-8">{{ incident.occurrence_count }}</dd>
-            <dt class="col-sm-4">First detected</dt>
-            <dd class="col-sm-8">{{ incident.first_detected_at }}</dd>
-            <dt class="col-sm-4">Last detected</dt>
-            <dd class="col-sm-8">{{ incident.last_detected_at }}</dd>
-            {% if incident.resolved_at %}
-            <dt class="col-sm-4">Resolved at</dt>
-            <dd class="col-sm-8">{{ incident.resolved_at }} ({{ incident.resolution_source }})</dd>
+<div
+    id="incident-page"
+    class="incident-detail-page"
+    data-incident-id="{{ incident.id }}"
+>
+
+    <!-- Page heading -->
+
+    <section class="incident-detail-header">
+        <div class="incident-detail-heading">
+            <a class="back-navigation" href="/incidents">
+                <span aria-hidden="true">â†</span>
+                Back to incidents
+            </a>
+
+            <div class="incident-title-row">
+                <div>
+                    <div class="page-heading-label">
+                        INCIDENT INVESTIGATION
+                    </div>
+
+                    <h1>Incident #{{ incident.id }}</h1>
+
+                    <p>
+                        {{ incident.incident_type
+                            |replace("_", " ")
+                            |title
+                        }}
+                    </p>
+                </div>
+
+                <div class="incident-header-badges">
+                    {{ severity_badge(incident.severity) }}
+                    {{ status_badge(incident.status) }}
+
+                    {% if incident.false_positive %}
+                        <span class="badge text-bg-warning">
+                            False positive
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+
+    <!-- Incident status banner -->
+
+    <section class="incident-status-banner">
+        <div class="incident-status-icon" aria-hidden="true">
+            {% if incident.severity == "CRITICAL" %}
+                !
+            {% elif incident.severity == "WARNING" %}
+                â–³
+            {% else %}
+                i
             {% endif %}
-            {% if incident.false_positive_comment %}
-            <dt class="col-sm-4">False-positive note</dt>
-            <dd class="col-sm-8 text-break">{{ incident.false_positive_comment }}</dd>
-            {% endif %}
-          </dl>
         </div>
-      </div>
-    </div>
 
-    <div class="col-12 col-lg-4">
-      <div class="card h-100">
-        <div class="card-header">Probable causes</div>
-        <div class="card-body">
-          {% if incident.probable_causes %}
-          <ul class="mb-0 ps-3">
-            {% for cause in incident.probable_causes %}
-            <li class="mb-1 text-break">{{ cause }}</li>
-            {% endfor %}
-          </ul>
-          {% else %}
-          <p class="text-muted small mb-0">No probable causes were supplied.</p>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-  </div>
+        <div class="incident-status-content">
+            <span>INCIDENT SUMMARY</span>
 
-  <div class="row g-3 mb-3">
-    <div class="col-12 col-xl-6">
-      <div class="card h-100">
-        <div class="card-header">
-          FIRST evidence
-          <span class="text-muted small ms-1">{{ incident.evidence.captured_at.get('first') or '' }}</span>
-        </div>
-        <div class="card-body">
-          <pre class="json-snapshot mb-0">{{ first_evidence_json }}</pre>
-        </div>
-      </div>
-    </div>
-    <div class="col-12 col-xl-6">
-      <div class="card h-100">
-        <div class="card-header">
-          CURRENT evidence
-          <span class="text-muted small ms-1">{{ incident.evidence.captured_at.get('current') or '' }}</span>
-        </div>
-        <div class="card-body">
-          <pre class="json-snapshot mb-0">{{ current_evidence_json }}</pre>
-        </div>
-      </div>
-    </div>
-  </div>
+            <strong>{{ incident.description }}</strong>
 
-  <div class="card mb-3">
-    <div class="card-header">Recommendations</div>
-    <div class="card-body p-0">
-      {% if incident.recommendations %}
-      <div class="table-responsive">
-        <table class="table align-middle mb-0">
-          <thead>
-            <tr>
-              <th>Kind</th><th>Probable cause</th><th>Recommended action</th>
-              <th>Risk</th><th>Approval</th><th>Status</th><th>Decision</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for rec in incident.recommendations %}
-            {% set decision = decisions.get(rec.id) %}
-            <tr>
-              <td><span class="badge text-bg-light border">{{ rec.kind }}</span></td>
-              <td class="text-break">{{ rec.probable_cause or '—' }}</td>
-              <td class="text-break">{{ rec.recommended_action }}</td>
-              <td>{{ rec.risk }}</td>
-              <td>{{ 'Required' if rec.requires_approval else 'Not required' }}</td>
-              <td>{{ status_badge(rec.status) }}</td>
-              <td class="text-break">
-                {% if decision %}
-                {{ decision.decision }} by {{ decision.decided_by }}
-                {% if decision.comment %}<div class="small text-muted">{{ decision.comment }}</div>{% endif %}
+            <p>
+                First detected {{ incident.first_detected_at }} and recorded
+                {{ incident.occurrence_count }}
+                occurrence{% if incident.occurrence_count != 1 %}s{% endif %}.
+            </p>
+        </div>
+
+        <a
+            href="#administrator-actions"
+            class="btn btn-sm btn-outline-secondary"
+        >
+            Review actions
+        </a>
+    </section>
+
+
+    <!-- Incident key indicators -->
+
+    <section class="incident-detail-kpi-grid">
+
+        <article class="incident-detail-kpi">
+            <span class="detail-kpi-label">Severity</span>
+
+            <div class="detail-kpi-value">
+                {{ severity_badge(incident.severity) }}
+            </div>
+
+            <span class="detail-kpi-note">
+                Diagnostic priority
+            </span>
+        </article>
+
+        <article class="incident-detail-kpi">
+            <span class="detail-kpi-label">Current status</span>
+
+            <div class="detail-kpi-value">
+                {{ status_badge(incident.status) }}
+            </div>
+
+            <span class="detail-kpi-note">
+                Incident lifecycle
+            </span>
+        </article>
+
+        <article class="incident-detail-kpi">
+            <span class="detail-kpi-label">Occurrences</span>
+
+            <strong class="detail-kpi-number">
+                {{ incident.occurrence_count }}
+            </strong>
+
+            <span class="detail-kpi-note">
+                Total detections
+            </span>
+        </article>
+
+        <article class="incident-detail-kpi">
+            <span class="detail-kpi-label">Recommendations</span>
+
+            <strong class="detail-kpi-number">
+                {{ incident.recommendations|length }}
+            </strong>
+
+            <span class="detail-kpi-note">
+                Diagnostic guidance
+            </span>
+        </article>
+
+    </section>
+
+
+    <!-- Description and probable causes -->
+
+    <section class="incident-content-grid">
+
+        <article class="card incident-description-card">
+            <div class="card-header card-header-rich">
+                <div>
+                    <span class="card-eyebrow">OVERVIEW</span>
+                    <strong>Incident information</strong>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <p class="incident-main-description">
+                    {{ incident.description }}
+                </p>
+
+                <dl class="incident-metadata-list">
+                    <div>
+                        <dt>Incident fingerprint</dt>
+
+                        <dd>
+                            <code>{{ incident.fingerprint }}</code>
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt>Diagnostic rule</dt>
+
+                        <dd>
+                            {% if incident.rule_id %}
+                                {{ incident.rule_id }}
+                            {% else %}
+                                <span class="metadata-unavailable">N/A</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt>Database identifier</dt>
+
+                        <dd>
+                            {% if incident.db_id %}
+                                {{ incident.db_id }}
+                            {% else %}
+                                <span class="metadata-unavailable">N/A</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt>First detected</dt>
+                        <dd>{{ incident.first_detected_at }}</dd>
+                    </div>
+
+                    <div>
+                        <dt>Last detected</dt>
+                        <dd>{{ incident.last_detected_at }}</dd>
+                    </div>
+
+                    {% if incident.resolved_at %}
+                    <div>
+                        <dt>Resolved at</dt>
+
+                        <dd>
+                            {{ incident.resolved_at }}
+
+                            {% if incident.resolution_source %}
+                                <span class="metadata-secondary">
+                                    {{ incident.resolution_source }}
+                                </span>
+                            {% endif %}
+                        </dd>
+                    </div>
+                    {% endif %}
+
+                    {% if incident.false_positive_comment %}
+                    <div class="metadata-full-width">
+                        <dt>False-positive note</dt>
+                        <dd>{{ incident.false_positive_comment }}</dd>
+                    </div>
+                    {% endif %}
+                </dl>
+            </div>
+        </article>
+
+
+        <article class="card probable-causes-card">
+            <div class="card-header card-header-rich">
+                <div>
+                    <span class="card-eyebrow">ANALYSIS</span>
+                    <strong>Probable causes</strong>
+                </div>
+
+                <span class="card-header-note">
+                    {{ incident.probable_causes|length }}
+                    cause{% if incident.probable_causes|length != 1 %}s{% endif %}
+                </span>
+            </div>
+
+            <div class="card-body">
+                {% if incident.probable_causes %}
+                    <ol class="probable-cause-list">
+                        {% for cause in incident.probable_causes %}
+                        <li>
+                            <span class="cause-number">
+                                {{ loop.index }}
+                            </span>
+
+                            <span>{{ cause }}</span>
+                        </li>
+                        {% endfor %}
+                    </ol>
                 {% else %}
-                <span class="text-muted">—</span>
+                    <div class="compact-empty-state">
+                        <span class="compact-empty-icon">?</span>
+
+                        <div>
+                            <strong>No probable causes supplied</strong>
+
+                            <p>
+                                Diagnostic causes will appear when provided
+                                by the rule engine.
+                            </p>
+                        </div>
+                    </div>
                 {% endif %}
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <div class="empty-state p-4">
-        <p class="small text-muted mb-0">No recommendations are attached to this incident.</p>
-      </div>
-      {% endif %}
-    </div>
-  </div>
+            </div>
+        </article>
 
-  {% if is_admin %}
-  <div class="card mb-3">
-    <div class="card-header">Administrator actions</div>
-    <div class="card-body">
-      <label class="form-label" for="action-note">Note (required for false positives)</label>
-      <textarea class="form-control" id="action-note" maxlength="300" rows="2"
-                placeholder="Explain the decision or action"></textarea>
-      <div class="d-flex flex-wrap gap-2 mt-3">
-        <button type="button" class="btn btn-outline-primary" data-incident-action="acknowledge">Acknowledge</button>
-        <button type="button" class="btn btn-outline-primary" data-incident-action="investigate">Start investigation</button>
-        <button type="button" class="btn btn-outline-success" data-incident-action="resolve">Resolve</button>
-        <button type="button" class="btn btn-outline-warning" data-incident-action="false-positive">Mark false positive</button>
-      </div>
-      <p class="small text-muted mt-2 mb-0">
-        Actions update the incident record and audit log. No Oracle SQL is executed.
-      </p>
-    </div>
-  </div>
-  {% endif %}
+    </section>
 
-  <div class="row g-3">
-    <div class="col-12 col-xl-6">
-      <div class="card h-100">
-        <div class="card-header">Status history</div>
-        <div class="card-body p-0">
-          {% if incident.status_history %}
-          <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
-              <thead><tr><th>From</th><th>To</th><th>By</th><th>When</th><th>Comment</th></tr></thead>
-              <tbody>
-                {% for change in incident.status_history %}
-                <tr>
-                  <td>{{ change.old_status or '—' }}</td>
-                  <td>{{ change.new_status }}</td>
-                  <td>{{ change.changed_by }}</td>
-                  <td class="text-nowrap">{{ change.changed_at }}</td>
-                  <td class="text-break">{{ change.comment or '—' }}</td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-          {% else %}
-          <div class="empty-state p-4"><p class="small text-muted mb-0">No status changes yet.</p></div>
-          {% endif %}
+
+    <!-- Evidence comparison -->
+
+    <section class="incident-section-heading">
+        <div>
+            <span class="page-heading-label">EVIDENCE</span>
+            <h2>Diagnostic snapshots</h2>
+
+            <p>
+                Compare the first detected evidence with the latest
+                evidence captured for this incident.
+            </p>
         </div>
-      </div>
-    </div>
+    </section>
 
-    <div class="col-12 col-xl-6">
-      <div class="card h-100">
-        <div class="card-header">Approval decisions</div>
-        <div class="card-body p-0">
-          {% if incident.decisions %}
-          <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
-              <thead><tr><th>Recommendation</th><th>Decision</th><th>By</th><th>When</th><th>Comment</th></tr></thead>
-              <tbody>
-                {% for decision in incident.decisions %}
-                <tr>
-                  <td>{{ decision.recommendation_id }}</td>
-                  <td>{{ decision.decision }}</td>
-                  <td>{{ decision.decided_by }}</td>
-                  <td class="text-nowrap">{{ decision.decided_at }}</td>
-                  <td class="text-break">{{ decision.comment or '—' }}</td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-          {% else %}
-          <div class="empty-state p-4"><p class="small text-muted mb-0">No decisions recorded.</p></div>
-          {% endif %}
+    <section class="evidence-grid">
+
+        <article class="card evidence-card">
+            <div class="card-header card-header-rich">
+                <div>
+                    <span class="card-eyebrow">INITIAL STATE</span>
+                    <strong>FIRST evidence</strong>
+                </div>
+
+                <span class="evidence-timestamp">
+                    {{ incident.evidence.captured_at.get("first") or "Timestamp unavailable" }}
+                </span>
+            </div>
+
+            <div class="card-body">
+                <pre class="json-snapshot">{{ first_evidence_json }}</pre>
+            </div>
+        </article>
+
+
+        <article class="card evidence-card">
+            <div class="card-header card-header-rich">
+                <div>
+                    <span class="card-eyebrow">LATEST STATE</span>
+                    <strong>CURRENT evidence</strong>
+                </div>
+
+                <span class="evidence-timestamp">
+                    {{ incident.evidence.captured_at.get("current") or "Timestamp unavailable" }}
+                </span>
+            </div>
+
+            <div class="card-body">
+                <pre class="json-snapshot">{{ current_evidence_json }}</pre>
+            </div>
+        </article>
+
+    </section>
+
+
+    <!-- Recommendations -->
+
+    <section class="card recommendation-card">
+        <div class="card-header card-header-rich">
+            <div>
+                <span class="card-eyebrow">GUIDANCE</span>
+                <strong>Diagnostic recommendations</strong>
+            </div>
+
+            <span class="results-counter">
+                {{ incident.recommendations|length }}
+                recommendation{% if incident.recommendations|length != 1 %}s{% endif %}
+            </span>
         </div>
-      </div>
-    </div>
-  </div>
+
+        <div class="card-body p-0">
+            {% if incident.recommendations %}
+
+                <div class="recommendation-table-view">
+                    <div class="table-responsive">
+                        <table class="table modern-table align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Kind</th>
+                                    <th>Probable cause</th>
+                                    <th>Recommended action</th>
+                                    <th>Risk</th>
+                                    <th>Approval</th>
+                                    <th>Status</th>
+                                    <th>Decision</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                {% for rec in incident.recommendations %}
+                                    {% set decision = decisions.get(rec.id) %}
+
+                                    <tr>
+                                        <td>
+                                            <span class="recommendation-kind">
+                                                {{ rec.kind }}
+                                            </span>
+                                        </td>
+
+                                        <td class="recommendation-text-cell">
+                                            {% if rec.probable_cause %}
+                                                {{ rec.probable_cause }}
+                                            {% else %}
+                                                <span class="metadata-unavailable">
+                                                    N/A
+                                                </span>
+                                            {% endif %}
+                                        </td>
+
+                                        <td class="recommendation-text-cell">
+                                            {{ rec.recommended_action }}
+                                        </td>
+
+                                        <td>
+                                            <span class="risk-badge risk-{{ (rec.risk or 'unknown')|lower }}">
+                                                {{ rec.risk or "UNKNOWN" }}
+                                            </span>
+                                        </td>
+
+                                        <td>
+                                            {% if rec.requires_approval %}
+                                                <span class="approval-required">
+                                                    Required
+                                                </span>
+                                            {% else %}
+                                                <span class="approval-not-required">
+                                                    Not required
+                                                </span>
+                                            {% endif %}
+                                        </td>
+
+                                        <td>
+                                            {{ status_badge(rec.status) }}
+                                        </td>
+
+                                        <td class="decision-cell">
+                                            {% if decision %}
+                                                <strong>
+                                                    {{ decision.decision }}
+                                                </strong>
+
+                                                <span>
+                                                    By {{ decision.decided_by }}
+                                                </span>
+
+                                                {% if decision.comment %}
+                                                    <small>
+                                                        {{ decision.comment }}
+                                                    </small>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="metadata-unavailable">
+                                                    No decision
+                                                </span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+
+                <!-- Mobile recommendations -->
+
+                <div class="recommendation-mobile-list">
+                    {% for rec in incident.recommendations %}
+                        {% set decision = decisions.get(rec.id) %}
+
+                        <article class="recommendation-mobile-card">
+                            <div class="recommendation-mobile-header">
+                                <span class="recommendation-kind">
+                                    {{ rec.kind }}
+                                </span>
+
+                                <span class="risk-badge risk-{{ (rec.risk or 'unknown')|lower }}">
+                                    {{ rec.risk or "UNKNOWN" }}
+                                </span>
+                            </div>
+
+                            <div class="recommendation-mobile-section">
+                                <span>Probable cause</span>
+
+                                <p>
+                                    {{ rec.probable_cause or "Not supplied" }}
+                                </p>
+                            </div>
+
+                            <div class="recommendation-mobile-section">
+                                <span>Recommended action</span>
+
+                                <p>{{ rec.recommended_action }}</p>
+                            </div>
+
+                            <div class="recommendation-mobile-footer">
+                                {{ status_badge(rec.status) }}
+
+                                {% if rec.requires_approval %}
+                                    <span class="approval-required">
+                                        Approval required
+                                    </span>
+                                {% else %}
+                                    <span class="approval-not-required">
+                                        No approval required
+                                    </span>
+                                {% endif %}
+                            </div>
+
+                            {% if decision %}
+                            <div class="recommendation-decision-summary">
+                                <strong>{{ decision.decision }}</strong>
+
+                                <span>
+                                    By {{ decision.decided_by }}
+                                </span>
+
+                                {% if decision.comment %}
+                                    <p>{{ decision.comment }}</p>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+
+            {% else %}
+
+                <div class="empty-state dashboard-empty-state">
+                    <span class="empty-state-icon">âœ“</span>
+
+                    <strong>No recommendations attached</strong>
+
+                    <p>
+                        The recommendation engine has not attached guidance
+                        to this incident.
+                    </p>
+                </div>
+
+            {% endif %}
+        </div>
+    </section>
+
+
+    <!-- Administrative controls are rendered only for authorized administrators. -->
+
+    {% if is_admin %}
+    <section
+        id="administrator-actions"
+        class="card administrator-action-card"
+    >
+        <div class="card-header card-header-rich">
+            <div>
+                <span class="card-eyebrow">ADMINISTRATION</span>
+                <strong>Administrator actions</strong>
+            </div>
+
+            <span class="admin-only-indicator">
+                Admin only
+            </span>
+        </div>
+
+        <div class="card-body">
+            <div class="action-security-notice">
+                <span class="action-security-icon" aria-hidden="true">
+                    âœ“
+                </span>
+
+                <div>
+                    <strong>Safe administrative workflow</strong>
+
+                    <p>
+                        These actions update the incident record and audit
+                        history. No Oracle SQL or corrective database command
+                        is executed.
+                    </p>
+                </div>
+            </div>
+
+            <div class="action-form-group">
+                <label class="form-label" for="action-note">
+                    Administrative note
+                </label>
+
+                <textarea
+                    class="form-control"
+                    id="action-note"
+                    maxlength="300"
+                    rows="3"
+                    placeholder="Explain the investigation, resolution, or false-positive decision"
+                ></textarea>
+
+                <div class="form-helper-row">
+                    <span>
+                        A note is required for false-positive decisions.
+                    </span>
+
+                    <span>Maximum 300 characters</span>
+                </div>
+            </div>
+
+            <div class="incident-action-grid">
+                <button
+                    type="button"
+                    class="btn btn-outline-primary"
+                    data-incident-action="acknowledge"
+                >
+                    <span aria-hidden="true">âœ“</span>
+                    Acknowledge
+                </button>
+
+                <button
+                    type="button"
+                    class="btn btn-outline-primary"
+                    data-incident-action="investigate"
+                >
+                    <span aria-hidden="true">âŒ•</span>
+                    Start investigation
+                </button>
+
+                <button
+                    type="button"
+                    class="btn btn-outline-success"
+                    data-incident-action="resolve"
+                >
+                    <span aria-hidden="true">âœ“</span>
+                    Resolve incident
+                </button>
+
+                <button
+                    type="button"
+                    class="btn btn-outline-warning"
+                    data-incident-action="false-positive"
+                >
+                    <span aria-hidden="true">!</span>
+                    Mark false positive
+                </button>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+
+    <!-- Histories -->
+
+    <section class="incident-history-grid">
+
+        <article class="card">
+            <div class="card-header card-header-rich">
+                <div>
+                    <span class="card-eyebrow">LIFECYCLE</span>
+                    <strong>Status history</strong>
+                </div>
+
+                <span class="card-header-note">
+                    {{ incident.status_history|length }}
+                    change{% if incident.status_history|length != 1 %}s{% endif %}
+                </span>
+            </div>
+
+            <div class="card-body">
+                {% if incident.status_history %}
+                    <ol class="status-timeline">
+                        {% for change in incident.status_history %}
+                        <li>
+                            <span class="timeline-marker"></span>
+
+                            <div class="timeline-content">
+                                <div class="timeline-heading">
+                                    <strong>
+                                        {{ change.old_status or "Created" }}
+                                        <span aria-hidden="true">â†’</span>
+                                        {{ change.new_status }}
+                                    </strong>
+
+                                    <time>
+                                        {{ change.changed_at }}
+                                    </time>
+                                </div>
+
+                                <p>
+                                    Changed by
+                                    <strong>{{ change.changed_by }}</strong>
+                                </p>
+
+                                {% if change.comment %}
+                                    <blockquote>
+                                        {{ change.comment }}
+                                    </blockquote>
+                                {% endif %}
+                            </div>
+                        </li>
+                        {% endfor %}
+                    </ol>
+                {% else %}
+                    <div class="compact-empty-state">
+                        <span class="compact-empty-icon">â—·</span>
+
+                        <div>
+                            <strong>No status changes recorded</strong>
+
+                            <p>
+                                Lifecycle changes will appear here.
+                            </p>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </article>
+
+
+        <article class="card">
+            <div class="card-header card-header-rich">
+                <div>
+                    <span class="card-eyebrow">GOVERNANCE</span>
+                    <strong>Approval decisions</strong>
+                </div>
+
+                <span class="card-header-note">
+                    {{ incident.decisions|length }}
+                    decision{% if incident.decisions|length != 1 %}s{% endif %}
+                </span>
+            </div>
+
+            <div class="card-body">
+                {% if incident.decisions %}
+                    <div class="decision-history-list">
+                        {% for decision in incident.decisions %}
+                        <article class="decision-history-item">
+                            <div class="decision-history-top">
+                                <span class="decision-state decision-state-{{ decision.decision|lower }}">
+                                    {{ decision.decision }}
+                                </span>
+
+                                <time>{{ decision.decided_at }}</time>
+                            </div>
+
+                            <strong>
+                                Recommendation #{{ decision.recommendation_id }}
+                            </strong>
+
+                            <span>
+                                Decision by {{ decision.decided_by }}
+                            </span>
+
+                            {% if decision.comment %}
+                                <p>{{ decision.comment }}</p>
+                            {% endif %}
+                        </article>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="compact-empty-state">
+                        <span class="compact-empty-icon">âœ“</span>
+
+                        <div>
+                            <strong>No approval decisions</strong>
+
+                            <p>
+                                Human decisions will be recorded here.
+                            </p>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </article>
+
+    </section>
+
 </div>
+
 {% endblock %}

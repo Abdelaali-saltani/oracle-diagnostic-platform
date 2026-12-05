@@ -20,7 +20,7 @@
 
     <div class="page-header-actions">
         <a class="btn btn-outline-secondary" href="/history">
-            <span aria-hidden="true">◷</span>
+            <span aria-hidden="true">â—·</span>
             View incident history
         </a>
     </div>
@@ -33,7 +33,7 @@
 
     <article class="incident-summary-card">
         <div class="incident-summary-icon summary-icon-red" aria-hidden="true">
-            △
+            â–³
         </div>
 
         <div>
@@ -62,7 +62,7 @@
 
     <article class="incident-summary-card">
         <div class="incident-summary-icon summary-icon-blue" aria-hidden="true">
-            ◉
+            â—‰
         </div>
 
         <div>
@@ -80,7 +80,7 @@
 
     <article class="incident-summary-card">
         <div class="incident-summary-icon summary-icon-purple" aria-hidden="true">
-            ↗
+            â†—
         </div>
 
         <div>
@@ -191,7 +191,7 @@
 
                 <div class="form-control-wrapper">
                     <span class="form-control-icon" aria-hidden="true">
-                        ⌕
+                        âŒ•
                     </span>
 
                     <input
@@ -207,7 +207,7 @@
 
             <div class="filter-actions">
                 <button class="btn btn-primary" type="submit">
-                    <span aria-hidden="true">⌕</span>
+                    <span aria-hidden="true">âŒ•</span>
                     Apply filters
                 </button>
 
@@ -277,10 +277,7 @@
                                 <td>
                                     <div class="incident-description-cell">
                                         <strong>
-                                            {{ incident.incident_type
-                                                |replace("_", " ")
-                                                |title
-                                            }}
+                                            {{ incident.incident_type }}
                                         </strong>
 
                                         <span>
@@ -317,7 +314,7 @@
                                         href="/incidents/{{ incident.id }}"
                                     >
                                         Open
-                                        <span aria-hidden="true">→</span>
+                                        <span aria-hidden="true">â†’</span>
                                     </a>
                                 </td>
                             </tr>
@@ -340,10 +337,7 @@
                             </span>
 
                             <strong>
-                                {{ incident.incident_type
-                                    |replace("_", " ")
-                                    |title
-                                }}
+                                {{ incident.incident_type }}
                             </strong>
                         </div>
 
@@ -380,7 +374,7 @@
                         href="/incidents/{{ incident.id }}"
                     >
                         Open incident details
-                        <span aria-hidden="true">→</span>
+                        <span aria-hidden="true">â†’</span>
                     </a>
                 </article>
                 {% endfor %}
@@ -389,7 +383,7 @@
         {% else %}
 
             <div class="empty-state dashboard-empty-state incident-empty-state">
-                <span class="empty-state-icon">✓</span>
+                <span class="empty-state-icon">âœ“</span>
 
                 <strong>No incidents match these filters</strong>
 

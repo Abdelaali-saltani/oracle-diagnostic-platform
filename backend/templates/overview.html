@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% from "_macros.html" import severity_badge, status_badge, metric_status_badge %}
 
@@ -30,8 +30,8 @@
 
         {% if is_admin %}
         <button type="button" class="btn btn-primary" data-collect>
-            <span aria-hidden="true">↻</span>
-            Run monitoring
+            <span aria-hidden="true">â†»</span>
+            Run monitoring cycle now
         </button>
         {% endif %}
     </div>
@@ -43,11 +43,11 @@
 <section class="health-banner health-banner-{{ oracle_state }}">
     <div class="health-banner-icon" aria-hidden="true">
         {% if oracle_state == "connected" %}
-            ✓
+            âœ“
         {% elif oracle_state == "degraded" %}
             !
         {% else %}
-            ×
+            Ã—
         {% endif %}
     </div>
 
@@ -97,7 +97,7 @@
             <span class="kpi-label">Oracle connection</span>
 
             <span class="kpi-icon kpi-icon-red" aria-hidden="true">
-                ◉
+                â—‰
             </span>
         </div>
 
@@ -147,7 +147,7 @@
             <span class="kpi-label">Scheduler</span>
 
             <span class="kpi-icon kpi-icon-green" aria-hidden="true">
-                ↻
+                â†»
             </span>
         </div>
 
@@ -188,7 +188,7 @@
             <span class="kpi-label">Unresolved incidents</span>
 
             <span class="kpi-icon kpi-icon-orange" aria-hidden="true">
-                △
+                â–³
             </span>
         </div>
 
@@ -217,7 +217,7 @@
             <span class="kpi-label">Last monitoring cycle</span>
 
             <span class="kpi-icon kpi-icon-blue" aria-hidden="true">
-                ◷
+                â—·
             </span>
         </div>
 
@@ -309,7 +309,7 @@
 
                 <span>
                     <i class="threshold-dot threshold-warning"></i>
-                    Warning 70–90%
+                    Warning 70â€“90%
                 </span>
 
                 <span>
@@ -438,7 +438,7 @@
                 </div>
             {% else %}
                 <div class="empty-state dashboard-empty-state">
-                    <span class="empty-state-icon">↗</span>
+                    <span class="empty-state-icon">â†—</span>
 
                     <strong>No CPU history available</strong>
 
@@ -473,7 +473,7 @@
                 </div>
             {% else %}
                 <div class="empty-state dashboard-empty-state">
-                    <span class="empty-state-icon">▥</span>
+                    <span class="empty-state-icon">â–¥</span>
 
                     <strong>No tablespace chart available</strong>
 
@@ -563,7 +563,7 @@
             </div>
         {% else %}
             <div class="empty-state dashboard-empty-state large-empty-state">
-                <span class="empty-state-icon">✓</span>
+                <span class="empty-state-icon">âœ“</span>
 
                 <strong>No incidents recorded</strong>
 
@@ -574,8 +574,8 @@
 
                 {% if is_admin %}
                 <button type="button" class="btn btn-primary" data-collect>
-                    <span aria-hidden="true">↻</span>
-                    Run monitoring cycle
+                    <span aria-hidden="true">â†»</span>
+                    Run monitoring cycle now cycle
                 </button>
                 {% endif %}
             </div>
