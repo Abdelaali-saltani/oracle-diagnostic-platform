@@ -1,316 +1,1345 @@
-/* Oracle Diagnostic Platform — dashboard interactions.
- * All database-derived values are inserted with textContent, never innerHTML.
+/*
+ * Oracle Diagnostic Platform
+ * Complete dashboard interactions.
+ *
+ * Database-derived values are inserted using textContent,
+ * never innerHTML.
  */
+
 (function () {
-  "use strict";
+    "use strict";
 
-  function showNotification(message, kind) {
-    const host = document.getElementById("notifications");
-    if (!host) {
-      return;
-    }
-    const alert = document.createElement("div");
-    alert.className = "alert alert-" + (kind || "info") + " alert-dismissible fade show";
-    alert.setAttribute("role", "alert");
+    /*
+     * ------------------------------------------------------
+     * Notifications
+     * ------------------------------------------------------
+     */
 
-    const text = document.createElement("span");
-    text.textContent = String(message);
-    alert.appendChild(text);
+    function showNotification(message, kind) {
+        const host = document.getElementById("notifications");
 
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "btn-close";
-    close.setAttribute("data-bs-dismiss", "alert");
-    close.setAttribute("aria-label", "Close");
-    alert.appendChild(close);
-
-    host.appendChild(alert);
-    if (kind !== "danger") {
-      window.setTimeout(function () {
-        alert.classList.remove("show");
-        window.setTimeout(function () {
-          alert.remove();
-        }, 200);
-      }, 5000);
-    }
-  }
-
-  function friendlyError(error) {
-    if (error && error.status === 401) {
-      return "Authentication required. Reload the page and sign in.";
-    }
-    if (error && error.status === 403) {
-      return "Your role does not allow this action.";
-    }
-    if (error && error.status === 409) {
-      return error.message || "The request conflicts with the current state.";
-    }
-    return (error && error.message) || "The request failed.";
-  }
-
-  async function apiFetch(path, options) {
-    const opts = Object.assign({ credentials: "same-origin" }, options || {});
-    opts.headers = Object.assign({ Accept: "application/json" }, opts.headers || {});
-    if (opts.body && typeof opts.body !== "string") {
-      opts.headers["Content-Type"] = "application/json";
-      opts.body = JSON.stringify(opts.body);
-    }
-
-    const response = await fetch(path, opts);
-    let payload = null;
-    const contentType = response.headers.get("content-type") || "";
-    if (contentType.indexOf("application/json") !== -1) {
-      payload = await response.json().catch(function () {
-        return null;
-      });
-    }
-
-    if (!response.ok) {
-      let detail = payload && payload.detail ? payload.detail : "Request failed (" + response.status + ")";
-      if (typeof detail !== "string") {
-        detail = "The request was rejected.";
-      }
-      const error = new Error(detail);
-      error.status = response.status;
-      throw error;
-    }
-    return payload;
-  }
-
-  function setupIncidentActions() {
-    const container = document.querySelector("[data-incident-id]");
-    if (!container) {
-      return;
-    }
-    const incidentId = container.getAttribute("data-incident-id");
-    const noteField = document.getElementById("action-note");
-
-    document.querySelectorAll("[data-incident-action]").forEach(function (button) {
-      button.addEventListener("click", async function () {
-        const action = button.getAttribute("data-incident-action");
-        const note = noteField ? noteField.value.trim() : "";
-
-        if (action === "false-positive" && !note) {
-          showNotification("A comment is required to mark an incident as a false positive.", "warning");
-          return;
-        }
-        if (action === "resolve" && !window.confirm("Resolve this incident?")) {
-          return;
+        if (!host) {
+            return;
         }
 
-        button.disabled = true;
+        const alert = document.createElement("div");
+
+        alert.className =
+            "alert alert-" +
+            (kind || "info") +
+            " alert-dismissible fade show";
+
+        alert.setAttribute("role", "alert");
+
+        const text = document.createElement("span");
+
+        text.textContent = String(message);
+
+        alert.appendChild(text);
+
+        const close = document.createElement("button");
+
+        close.type = "button";
+        close.className = "btn-close";
+        close.setAttribute("data-bs-dismiss", "alert");
+        close.setAttribute("aria-label", "Close");
+
+        alert.appendChild(close);
+        host.appendChild(alert);
+
+        if (kind !== "danger") {
+            window.setTimeout(function () {
+                alert.classList.remove("show");
+
+                window.setTimeout(function () {
+                    alert.remove();
+                }, 200);
+            }, 5000);
+        }
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Friendly API errors
+     * ------------------------------------------------------
+     */
+
+    function friendlyError(error) {
+        if (error && error.status === 401) {
+            return "Authentication required. Reload the page and sign in.";
+        }
+
+        if (error && error.status === 403) {
+            return "Your role does not allow this action.";
+        }
+
+        if (error && error.status === 409) {
+            return (
+                error.message ||
+                "The request conflicts with the current state."
+            );
+        }
+
+        return (
+            (error && error.message) ||
+            "The request could not be completed."
+        );
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Central API client
+     * ------------------------------------------------------
+     */
+
+    async function apiFetch(path, options) {
+        const opts = Object.assign(
+            {
+                credentials: "same-origin"
+            },
+            options || {}
+        );
+
+        opts.headers = Object.assign(
+            {
+                Accept: "application/json"
+            },
+            opts.headers || {}
+        );
+
+        if (opts.body && typeof opts.body !== "string") {
+            opts.headers["Content-Type"] = "application/json";
+            opts.body = JSON.stringify(opts.body);
+        }
+
+        const response = await fetch(path, opts);
+
+        let payload = null;
+
+        const contentType =
+            response.headers.get("content-type") || "";
+
+        if (contentType.indexOf("application/json") !== -1) {
+            payload = await response
+                .json()
+                .catch(function () {
+                    return null;
+                });
+        }
+
+        if (!response.ok) {
+            let detail =
+                payload && payload.detail
+                    ? payload.detail
+                    : "Request failed (" + response.status + ")";
+
+            if (typeof detail !== "string") {
+                detail = "The request was rejected.";
+            }
+
+            const error = new Error(detail);
+
+            error.status = response.status;
+
+            throw error;
+        }
+
+        return payload;
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Responsive sidebar
+     * ------------------------------------------------------
+     */
+
+    function setupResponsiveSidebar() {
+        const sidebar =
+            document.getElementById("app-sidebar");
+
+        const openButton =
+            document.getElementById("mobile-menu-button");
+
+        const closeButton =
+            document.getElementById("sidebar-close");
+
+        const overlay =
+            document.getElementById("sidebar-overlay");
+
+        if (!sidebar || !openButton || !overlay) {
+            return;
+        }
+
+        function openSidebar() {
+            sidebar.classList.add("open");
+            overlay.classList.add("visible");
+
+            openButton.setAttribute(
+                "aria-expanded",
+                "true"
+            );
+
+            document.body.classList.add(
+                "sidebar-is-open"
+            );
+        }
+
+        function closeSidebar() {
+            sidebar.classList.remove("open");
+            overlay.classList.remove("visible");
+
+            openButton.setAttribute(
+                "aria-expanded",
+                "false"
+            );
+
+            document.body.classList.remove(
+                "sidebar-is-open"
+            );
+        }
+
+        openButton.addEventListener(
+            "click",
+            openSidebar
+        );
+
+        overlay.addEventListener(
+            "click",
+            closeSidebar
+        );
+
+        if (closeButton) {
+            closeButton.addEventListener(
+                "click",
+                closeSidebar
+            );
+        }
+
+        sidebar
+            .querySelectorAll(".sidebar-link")
+            .forEach(function (link) {
+                link.addEventListener(
+                    "click",
+                    function () {
+                        if (
+                            window.matchMedia(
+                                "(max-width: 1199.98px)"
+                            ).matches
+                        ) {
+                            closeSidebar();
+                        }
+                    }
+                );
+            });
+
+        document.addEventListener(
+            "keydown",
+            function (event) {
+                if (
+                    event.key === "Escape" &&
+                    sidebar.classList.contains("open")
+                ) {
+                    closeSidebar();
+                    openButton.focus();
+                }
+            }
+        );
+
+        window.addEventListener(
+            "resize",
+            function () {
+                if (
+                    window.innerWidth >= 1200 &&
+                    sidebar.classList.contains("open")
+                ) {
+                    closeSidebar();
+                }
+            }
+        );
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Incident administrative actions
+     * ------------------------------------------------------
+     */
+
+    function setupIncidentActions() {
+        const container =
+            document.querySelector("[data-incident-id]");
+
+        if (!container) {
+            return;
+        }
+
+        const incidentId =
+            container.getAttribute("data-incident-id");
+
+        const noteField =
+            document.getElementById("action-note");
+
+        document
+            .querySelectorAll("[data-incident-action]")
+            .forEach(function (button) {
+                button.addEventListener(
+                    "click",
+                    async function () {
+                        const action =
+                            button.getAttribute(
+                                "data-incident-action"
+                            );
+
+                        const note = noteField
+                            ? noteField.value.trim()
+                            : "";
+
+                        if (
+                            action === "false-positive" &&
+                            !note
+                        ) {
+                            showNotification(
+                                "A comment is required to mark an incident as a false positive.",
+                                "warning"
+                            );
+
+                            if (noteField) {
+                                noteField.focus();
+                            }
+
+                            return;
+                        }
+
+                        if (
+                            action === "resolve" &&
+                            !window.confirm(
+                                "Resolve this incident?"
+                            )
+                        ) {
+                            return;
+                        }
+
+                        const originalText =
+                            button.textContent;
+
+                        button.disabled = true;
+                        button.textContent =
+                            "Processing...";
+
+                        try {
+                            await apiFetch(
+                                "/api/incidents/" +
+                                    incidentId +
+                                    "/" +
+                                    action,
+                                {
+                                    method: "POST",
+                                    body: {
+                                        note: note
+                                    }
+                                }
+                            );
+
+                            showNotification(
+                                "Incident updated successfully.",
+                                "success"
+                            );
+
+                            window.setTimeout(
+                                function () {
+                                    window.location.reload();
+                                },
+                                500
+                            );
+                        } catch (error) {
+                            showNotification(
+                                friendlyError(error),
+                                "danger"
+                            );
+                        } finally {
+                            button.disabled = false;
+                            button.textContent =
+                                originalText;
+                        }
+                    }
+                );
+            });
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Approval actions
+     * ------------------------------------------------------
+     */
+
+    function setupApprovals() {
+        const modalElement =
+            document.getElementById("decision-modal");
+
+        if (
+            !modalElement ||
+            typeof window.bootstrap === "undefined"
+        ) {
+            return;
+        }
+
+        const modal =
+            window.bootstrap.Modal.getOrCreateInstance(
+                modalElement
+            );
+
+        const commentField =
+            document.getElementById(
+                "decision-comment"
+            );
+
+        const title =
+            document.getElementById(
+                "decision-title"
+            );
+
+        const submit =
+            document.getElementById(
+                "decision-submit"
+            );
+
+        let recommendationId = null;
+        let decision = null;
+
+        document
+            .querySelectorAll("[data-decision]")
+            .forEach(function (button) {
+                button.addEventListener(
+                    "click",
+                    function () {
+                        recommendationId =
+                            button.getAttribute(
+                                "data-recommendation-id"
+                            );
+
+                        decision =
+                            button.getAttribute(
+                                "data-decision"
+                            );
+
+                        if (title) {
+                            title.textContent =
+                                decision === "approve"
+                                    ? "Approve recommendation"
+                                    : "Reject recommendation";
+                        }
+
+                        if (commentField) {
+                            commentField.value = "";
+                        }
+
+                        if (submit) {
+                            submit.textContent =
+                                decision === "approve"
+                                    ? "Approve recommendation"
+                                    : "Reject recommendation";
+
+                            submit.classList.toggle(
+                                "btn-danger",
+                                decision === "reject"
+                            );
+
+                            submit.classList.toggle(
+                                "btn-primary",
+                                decision !== "reject"
+                            );
+                        }
+
+                        modal.show();
+
+                        window.setTimeout(
+                            function () {
+                                if (commentField) {
+                                    commentField.focus();
+                                }
+                            },
+                            300
+                        );
+                    }
+                );
+            });
+
+        if (!submit) {
+            return;
+        }
+
+        submit.addEventListener(
+            "click",
+            async function () {
+                const comment = commentField
+                    ? commentField.value.trim()
+                    : "";
+
+                if (
+                    decision === "reject" &&
+                    !comment
+                ) {
+                    showNotification(
+                        "A comment is required to reject a recommendation.",
+                        "warning"
+                    );
+
+                    if (commentField) {
+                        commentField.focus();
+                    }
+
+                    return;
+                }
+
+                const originalText =
+                    submit.textContent;
+
+                submit.disabled = true;
+                submit.textContent =
+                    "Recording decision...";
+
+                try {
+                    await apiFetch(
+                        "/api/approvals/" +
+                            recommendationId +
+                            "/" +
+                            decision,
+                        {
+                            method: "POST",
+                            body: {
+                                comment: comment
+                            }
+                        }
+                    );
+
+                    modal.hide();
+
+                    showNotification(
+                        "Decision recorded successfully.",
+                        "success"
+                    );
+
+                    window.setTimeout(
+                        function () {
+                            window.location.reload();
+                        },
+                        500
+                    );
+                } catch (error) {
+                    showNotification(
+                        friendlyError(error),
+                        "danger"
+                    );
+                } finally {
+                    submit.disabled = false;
+                    submit.textContent =
+                        originalText;
+                }
+            }
+        );
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Manual monitoring-cycle button
+     * ------------------------------------------------------
+     */
+
+    function setupCollectButtons() {
+        const buttons =
+            document.querySelectorAll("[data-collect]");
+
+        if (!buttons.length) {
+            return;
+        }
+
+        buttons.forEach(function (button) {
+            button.addEventListener(
+                "click",
+                async function () {
+                    const originalText =
+                        button.textContent;
+
+                    buttons.forEach(
+                        function (item) {
+                            item.disabled = true;
+                        }
+                    );
+
+                    button.textContent =
+                        "Running monitoring...";
+
+                    try {
+                        const result =
+                            await apiFetch(
+                                "/api/metrics/collect",
+                                {
+                                    method: "POST"
+                                }
+                            );
+
+                        const status =
+                            result && result.cycle
+                                ? result.cycle.status
+                                : "UNKNOWN";
+
+                        const notificationKind =
+                            status === "SUCCESS"
+                                ? "success"
+                                : status === "FAILED"
+                                    ? "danger"
+                                    : "warning";
+
+                        showNotification(
+                            "Monitoring cycle finished: " +
+                                status +
+                                ".",
+                            notificationKind
+                        );
+
+                        window.setTimeout(
+                            function () {
+                                window.location.reload();
+                            },
+                            900
+                        );
+                    } catch (error) {
+                        showNotification(
+                            friendlyError(error),
+                            "danger"
+                        );
+                    } finally {
+                        buttons.forEach(
+                            function (item) {
+                                item.disabled = false;
+                            }
+                        );
+
+                        button.textContent =
+                            originalText;
+                    }
+                }
+            );
+        });
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Overview JSON data
+     * ------------------------------------------------------
+     */
+
+    function readOverviewData() {
+        const element =
+            document.getElementById(
+                "overview-data"
+            );
+
+        if (!element) {
+            return null;
+        }
+
         try {
-          await apiFetch("/api/incidents/" + incidentId + "/" + action, {
-            method: "POST",
-            body: { note: note }
-          });
-          showNotification("Incident updated.", "success");
-          window.setTimeout(function () {
-            window.location.reload();
-          }, 400);
+            return JSON.parse(
+                element.textContent
+            );
         } catch (error) {
-          showNotification(friendlyError(error), "danger");
-        } finally {
-          button.disabled = false;
+            console.error(
+                "Overview data could not be parsed.",
+                error
+            );
+
+            return null;
         }
-      });
-    });
-  }
-
-  function setupApprovals() {
-    const modalElement = document.getElementById("decision-modal");
-    if (!modalElement || typeof window.bootstrap === "undefined") {
-      return;
     }
-    const modal = window.bootstrap.Modal.getOrCreateInstance(modalElement);
-    const commentField = document.getElementById("decision-comment");
-    const title = document.getElementById("decision-title");
-    const submit = document.getElementById("decision-submit");
-    let recommendationId = null;
-    let decision = null;
 
-    document.querySelectorAll("[data-decision]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        recommendationId = button.getAttribute("data-recommendation-id");
-        decision = button.getAttribute("data-decision");
-        if (title) {
-          title.textContent = decision === "approve" ? "Approve recommendation" : "Reject recommendation";
+
+    /*
+     * ------------------------------------------------------
+     * Numeric validation
+     * ------------------------------------------------------
+     */
+
+    function isUsableNumber(value) {
+        return (
+            value !== null &&
+            value !== undefined &&
+            value !== "" &&
+            Number.isFinite(Number(value))
+        );
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Chart theme
+     * ------------------------------------------------------
+     */
+
+    function configureChartTheme() {
+        if (
+            typeof window.Chart === "undefined"
+        ) {
+            return;
         }
-        if (commentField) {
-          commentField.value = "";
+
+        window.Chart.defaults.color =
+            "#667085";
+
+        window.Chart.defaults.font.family =
+            'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+        window.Chart.defaults.font.size = 11;
+
+        window.Chart.defaults.borderColor =
+            "rgba(102, 112, 133, 0.14)";
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * CPU history chart
+     * ------------------------------------------------------
+     */
+
+    function createCpuChart(data) {
+        const cpuCanvas =
+            document.getElementById(
+                "cpu-chart"
+            );
+
+        if (!cpuCanvas) {
+            return;
         }
-        modal.show();
-      });
-    });
 
-    if (!submit) {
-      return;
-    }
+        if (
+            !Array.isArray(data.cpu_history)
+        ) {
+            return;
+        }
 
-    submit.addEventListener("click", async function () {
-      const comment = commentField ? commentField.value.trim() : "";
-      if (decision === "reject" && !comment) {
-        showNotification("A comment is required to reject a recommendation.", "warning");
-        return;
-      }
+        const validHistory =
+            data.cpu_history.map(
+                function (value) {
+                    return isUsableNumber(value)
+                        ? Number(value)
+                        : null;
+                }
+            );
 
-      submit.disabled = true;
-      try {
-        await apiFetch("/api/approvals/" + recommendationId + "/" + decision, {
-          method: "POST",
-          body: { comment: comment }
-        });
-        modal.hide();
-        showNotification("Decision recorded.", "success");
-        window.setTimeout(function () {
-          window.location.reload();
-        }, 400);
-      } catch (error) {
-        showNotification(friendlyError(error), "danger");
-      } finally {
-        submit.disabled = false;
-      }
-    });
-  }
+        const hasValidHistory =
+            validHistory.some(
+                function (value) {
+                    return value !== null;
+                }
+            );
 
-  function setupCollectButton() {
-    const button = document.querySelector("[data-collect]");
-    if (!button) {
-      return;
-    }
-    button.addEventListener("click", async function () {
-      button.disabled = true;
-      try {
-        const result = await apiFetch("/api/metrics/collect", { method: "POST" });
-        const status = result && result.cycle ? result.cycle.status : "UNKNOWN";
-        showNotification("Monitoring cycle finished: " + status + ".", status === "SUCCESS" ? "success" : "warning");
-        window.setTimeout(function () {
-          window.location.reload();
-        }, 700);
-      } catch (error) {
-        showNotification(friendlyError(error), "danger");
-      } finally {
-        button.disabled = false;
-      }
-    });
-  }
+        if (!hasValidHistory) {
+            return;
+        }
 
-  function readOverviewData() {
-    const element = document.getElementById("overview-data");
-    if (!element) {
-      return null;
-    }
-    try {
-      return JSON.parse(element.textContent);
-    } catch (error) {
-      return null;
-    }
-  }
+        const context =
+            cpuCanvas.getContext("2d");
 
-  function setupCharts() {
-    if (typeof window.Chart === "undefined") {
-      return;
-    }
-    const data = readOverviewData();
-    if (!data) {
-      return;
-    }
+        const gradient =
+            context.createLinearGradient(
+                0,
+                0,
+                0,
+                310
+            );
 
-    const cpuCanvas = document.getElementById("cpu-chart");
-    if (cpuCanvas && Array.isArray(data.cpu_history) && data.cpu_history.length) {
-      new window.Chart(cpuCanvas, {
-        type: "line",
-        data: {
-          labels: data.cpu_history.map(function (_, index) {
-            return String(index + 1);
-          }),
-          datasets: [{
-            label: "CPU %",
-            data: data.cpu_history,
-            borderColor: "#0d6efd",
-            backgroundColor: "rgba(13, 110, 253, 0.15)",
-            fill: true,
-            tension: 0.3,
-            pointRadius: 2
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          scales: {
-            y: {
-              beginAtZero: true,
-              suggestedMax: 100,
-              ticks: { callback: function (value) { return value + "%"; } }
+        gradient.addColorStop(
+            0,
+            "rgba(198, 40, 40, 0.24)"
+        );
+
+        gradient.addColorStop(
+            1,
+            "rgba(198, 40, 40, 0.01)"
+        );
+
+        new window.Chart(
+            cpuCanvas,
+            {
+                type: "line",
+
+                data: {
+                    labels:
+                        validHistory.map(
+                            function (_, index) {
+                                return String(
+                                    index + 1
+                                );
+                            }
+                        ),
+
+                    datasets: [
+                        {
+                            label: "CPU usage",
+
+                            data: validHistory,
+
+                            borderColor:
+                                "#c62828",
+
+                            backgroundColor:
+                                gradient,
+
+                            borderWidth: 2.5,
+
+                            fill: true,
+
+                            tension: 0.35,
+
+                            pointRadius: 0,
+
+                            pointHoverRadius: 5,
+
+                            pointHoverBackgroundColor:
+                                "#c62828",
+
+                            pointHoverBorderColor:
+                                "#ffffff",
+
+                            pointHoverBorderWidth: 2,
+
+                            spanGaps: true
+                        }
+                    ]
+                },
+
+                options: {
+                    responsive: true,
+
+                    maintainAspectRatio: false,
+
+                    interaction: {
+                        intersect: false,
+                        mode: "index"
+                    },
+
+                    scales: {
+                        x: {
+                            grid: {
+                                display: false
+                            },
+
+                            ticks: {
+                                maxTicksLimit: 8
+                            }
+                        },
+
+                        y: {
+                            beginAtZero: true,
+
+                            suggestedMax: 100,
+
+                            border: {
+                                display: false
+                            },
+
+                            grid: {
+                                color:
+                                    "rgba(102, 112, 133, 0.12)"
+                            },
+
+                            ticks: {
+                                callback:
+                                    function (value) {
+                                        return (
+                                            value + "%"
+                                        );
+                                    }
+                            }
+                        }
+                    },
+
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+
+                        tooltip: {
+                            displayColors: false,
+
+                            callbacks: {
+                                label:
+                                    function (context) {
+                                        return (
+                                            "CPU: " +
+                                            context.parsed.y +
+                                            "%"
+                                        );
+                                    }
+                            }
+                        }
+                    }
+                }
             }
-          },
-          plugins: { legend: { display: false } }
-        }
-      });
+        );
     }
 
-    const tsCanvas = document.getElementById("tablespace-chart");
-    if (tsCanvas && Array.isArray(data.tablespace_labels) && data.tablespace_labels.length) {
-      new window.Chart(tsCanvas, {
-        type: "bar",
-        data: {
-          labels: data.tablespace_labels,
-          datasets: [{
-            label: "Usage %",
-            data: data.tablespace_values,
-            backgroundColor: "#198754"
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          scales: {
-            y: {
-              beginAtZero: true,
-              suggestedMax: 100,
-              ticks: { callback: function (value) { return value + "%"; } }
+
+    /*
+     * ------------------------------------------------------
+     * Tablespace chart
+     * ------------------------------------------------------
+     */
+
+    function createTablespaceChart(data) {
+        const tablespaceCanvas =
+            document.getElementById(
+                "tablespace-chart"
+            );
+
+        if (!tablespaceCanvas) {
+            return;
+        }
+
+        if (
+            !Array.isArray(
+                data.tablespace_labels
+            ) ||
+            !Array.isArray(
+                data.tablespace_values
+            )
+        ) {
+            hideInvalidChart(
+                tablespaceCanvas,
+                "No usable tablespace measurements are available."
+            );
+
+            return;
+        }
+
+        const validRows = [];
+
+        data.tablespace_labels.forEach(
+            function (label, index) {
+                const value =
+                    data.tablespace_values[
+                        index
+                    ];
+
+                if (isUsableNumber(value)) {
+                    validRows.push({
+                        label: String(label),
+                        value: Number(value)
+                    });
+                }
             }
-          },
-          plugins: { legend: { display: false } }
+        );
+
+        if (!validRows.length) {
+            hideInvalidChart(
+                tablespaceCanvas,
+                "No usable tablespace measurements are available."
+            );
+
+            return;
         }
-      });
+
+        const colors =
+            validRows.map(
+                function (row) {
+                    if (row.value >= 90) {
+                        return "#dc2626";
+                    }
+
+                    if (row.value >= 75) {
+                        return "#d97706";
+                    }
+
+                    return "#2563eb";
+                }
+            );
+
+        new window.Chart(
+            tablespaceCanvas,
+            {
+                type: "bar",
+
+                data: {
+                    labels:
+                        validRows.map(
+                            function (row) {
+                                return row.label;
+                            }
+                        ),
+
+                    datasets: [
+                        {
+                            label:
+                                "Tablespace usage",
+
+                            data:
+                                validRows.map(
+                                    function (row) {
+                                        return row.value;
+                                    }
+                                ),
+
+                            backgroundColor:
+                                colors,
+
+                            borderRadius: 7,
+
+                            borderSkipped: false,
+
+                            maxBarThickness: 45
+                        }
+                    ]
+                },
+
+                options: {
+                    responsive: true,
+
+                    maintainAspectRatio: false,
+
+                    scales: {
+                        x: {
+                            grid: {
+                                display: false
+                            }
+                        },
+
+                        y: {
+                            beginAtZero: true,
+
+                            max: 100,
+
+                            border: {
+                                display: false
+                            },
+
+                            grid: {
+                                color:
+                                    "rgba(102, 112, 133, 0.12)"
+                            },
+
+                            ticks: {
+                                callback:
+                                    function (value) {
+                                        return (
+                                            value + "%"
+                                        );
+                                    }
+                            }
+                        }
+                    },
+
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+
+                        tooltip: {
+                            displayColors: false,
+
+                            callbacks: {
+                                label:
+                                    function (context) {
+                                        return (
+                                            "Usage: " +
+                                            context.parsed.y +
+                                            "%"
+                                        );
+                                    }
+                            }
+                        }
+                    }
+                }
+            }
+        );
     }
-  }
 
-  function setupMetricRefresh() {
-    const data = readOverviewData();
-    const lastUpdated = document.getElementById("last-updated");
-    if (!data || !lastUpdated || !data.available) {
-      return;
-    }
-    const interval = Math.max(5000, Number(data.refresh_ms) || 15000);
 
-    window.setInterval(async function () {
-      try {
-        const payload = await apiFetch("/api/metrics/latest");
-        lastUpdated.textContent = new Date().toLocaleTimeString();
+    /*
+     * ------------------------------------------------------
+     * Replace an invalid chart with a safe empty state
+     * ------------------------------------------------------
+     */
 
-        const metrics = payload && payload.metrics ? payload.metrics : {};
-        const cpuKey = Object.keys(metrics).find(function (key) {
-          return key.toLowerCase().indexOf("cpu") !== -1;
-        });
-        const cpuValue = document.getElementById("cpu-value");
-        if (cpuValue && cpuKey) {
-          const entry = metrics[cpuKey];
-          const value = entry && entry.value !== undefined ? entry.value : "—";
-          cpuValue.textContent = String(value);
+    function hideInvalidChart(
+        canvas,
+        message
+    ) {
+        const wrapper = canvas.parentElement;
+
+        if (!wrapper) {
+            canvas.hidden = true;
+            return;
         }
-      } catch (error) {
-        lastUpdated.textContent = "refresh failed";
-      }
-    }, interval);
-  }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    setupIncidentActions();
-    setupApprovals();
-    setupCollectButton();
-    setupCharts();
-    setupMetricRefresh();
-  });
+        canvas.hidden = true;
+
+        const emptyState =
+            document.createElement("div");
+
+        emptyState.className =
+            "empty-state dashboard-empty-state";
+
+        const icon =
+            document.createElement("span");
+
+        icon.className =
+            "empty-state-icon";
+
+        icon.textContent = "N/A";
+
+        const title =
+            document.createElement("strong");
+
+        title.textContent =
+            "Chart data unavailable";
+
+        const description =
+            document.createElement("p");
+
+        description.textContent =
+            message;
+
+        emptyState.appendChild(icon);
+        emptyState.appendChild(title);
+        emptyState.appendChild(
+            description
+        );
+
+        wrapper.appendChild(emptyState);
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Initialize overview charts
+     * ------------------------------------------------------
+     */
+
+    function setupCharts() {
+        if (
+            typeof window.Chart === "undefined"
+        ) {
+            return;
+        }
+
+        const data = readOverviewData();
+
+        if (!data) {
+            return;
+        }
+
+        configureChartTheme();
+        createCpuChart(data);
+        createTablespaceChart(data);
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Safe CPU metric display
+     * ------------------------------------------------------
+     */
+
+    function updateCpuDisplay(rawValue) {
+        const cpuValue =
+            document.getElementById(
+                "cpu-value"
+            );
+
+        const cpuUnit =
+            document.querySelector(
+                ".cpu-unit"
+            );
+
+        if (!cpuValue) {
+            return;
+        }
+
+        if (isUsableNumber(rawValue)) {
+            const numericValue =
+                Number(rawValue);
+
+            cpuValue.textContent =
+                Number.isInteger(numericValue)
+                    ? String(numericValue)
+                    : numericValue.toFixed(1);
+
+            cpuValue.dataset.hasValue =
+                "true";
+
+            if (cpuUnit) {
+                cpuUnit.hidden = false;
+            }
+        } else {
+            cpuValue.textContent = "N/A";
+
+            cpuValue.dataset.hasValue =
+                "false";
+
+            if (cpuUnit) {
+                cpuUnit.hidden = true;
+            }
+        }
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Automatic metric refresh
+     * ------------------------------------------------------
+     */
+
+    function setupMetricRefresh() {
+        const data = readOverviewData();
+
+        const lastUpdated =
+            document.getElementById(
+                "last-updated"
+            );
+
+        if (!data || !lastUpdated) {
+            return;
+        }
+
+        /*
+         * Normalize the initial server-rendered value before
+         * automatic refresh begins.
+         */
+
+        const initialCpuElement =
+            document.getElementById(
+                "cpu-value"
+            );
+
+        if (initialCpuElement) {
+            const initialText =
+                initialCpuElement.textContent.trim();
+
+            updateCpuDisplay(initialText);
+        }
+
+        const interval =
+            Math.max(
+                5000,
+                Number(data.refresh_ms) ||
+                    15000
+            );
+
+        window.setInterval(
+            async function () {
+                try {
+                    const payload =
+                        await apiFetch(
+                            "/api/metrics/latest"
+                        );
+
+                    lastUpdated.textContent =
+                        new Date()
+                            .toLocaleTimeString();
+
+                    const metrics =
+                        payload &&
+                        payload.metrics
+                            ? payload.metrics
+                            : {};
+
+                    const cpuKey =
+                        Object.keys(metrics)
+                            .find(
+                                function (key) {
+                                    return key
+                                        .toLowerCase()
+                                        .indexOf(
+                                            "cpu"
+                                        ) !== -1;
+                                }
+                            );
+
+                    const entry =
+                        cpuKey
+                            ? metrics[cpuKey]
+                            : null;
+
+                    const rawValue =
+                        entry
+                            ? entry.value
+                            : null;
+
+                    updateCpuDisplay(
+                        rawValue
+                    );
+                } catch (error) {
+                    lastUpdated.textContent =
+                        "Refresh failed";
+
+                    updateCpuDisplay(null);
+                }
+            },
+            interval
+        );
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Filter-form improvement
+     * ------------------------------------------------------
+     */
+
+    function setupFilterForm() {
+        const filterForm =
+            document.querySelector(
+                'form[action="/incidents"]'
+            );
+
+        if (!filterForm) {
+            return;
+        }
+
+        filterForm
+            .querySelectorAll("select")
+            .forEach(function (select) {
+                select.addEventListener(
+                    "change",
+                    function () {
+                        select.classList.toggle(
+                            "filter-active",
+                            Boolean(select.value)
+                        );
+                    }
+                );
+
+                select.classList.toggle(
+                    "filter-active",
+                    Boolean(select.value)
+                );
+            });
+    }
+
+
+    /*
+     * ------------------------------------------------------
+     * Initialize application
+     * ------------------------------------------------------
+     */
+
+    document.addEventListener(
+        "DOMContentLoaded",
+        function () {
+            setupResponsiveSidebar();
+            setupIncidentActions();
+            setupApprovals();
+            setupCollectButtons();
+            setupCharts();
+            setupMetricRefresh();
+            setupFilterForm();
+        }
+    );
 })();

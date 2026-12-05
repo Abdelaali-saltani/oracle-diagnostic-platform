@@ -1,56 +1,186 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Oracle Diagnostic Platform{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='vendor/bootstrap.min.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#b91c1c">
+
+    <title>{% block title %}Oracle Diagnostic Platform{% endblock %}</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', path='vendor/bootstrap.min.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', path='css/app.css') }}">
 </head>
+
 <body data-page="{{ active_page|default('') }}">
-  <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-    <div class="container-fluid">
-      <a class="navbar-brand" href="/">Oracle Diagnostics</a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse"
-              data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false"
-              aria-label="Toggle navigation">
-        <span class="navbar-toggler-icon"></span>
-      </button>
-      <div class="collapse navbar-collapse" id="mainNav">
-        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-          <li class="nav-item">
-            <a class="nav-link {% if active_page == 'overview' %}active{% endif %}" href="/">Overview</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link {% if active_page == 'incidents' %}active{% endif %}" href="/incidents">Incidents</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link {% if active_page == 'history' %}active{% endif %}" href="/history">History</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link {% if active_page == 'approvals' %}active{% endif %}" href="/approvals">Approvals</a>
-          </li>
-        </ul>
-        <span class="navbar-text text-light small">
-          {{ user.username }}
-          <span class="badge text-bg-secondary ms-1">{{ user.role }}</span>
-        </span>
-      </div>
+<div class="app-shell">
+
+    <aside class="app-sidebar" id="app-sidebar">
+        <div class="sidebar-brand">
+            <a href="/" class="brand-link">
+                <span class="brand-mark">OD</span>
+
+                <span class="brand-text">
+                    <strong>Oracle Diagnostics</strong>
+                    <small>Operations Platform</small>
+                </span>
+            </a>
+
+            <button type="button"
+                    class="sidebar-close"
+                    id="sidebar-close"
+                    aria-label="Close navigation">
+                ×
+            </button>
+        </div>
+
+        <div class="sidebar-content">
+            <p class="sidebar-label">MONITORING</p>
+
+            <nav class="sidebar-navigation" aria-label="Main navigation">
+
+                <a href="/"
+                   class="sidebar-link {% if active_page == 'overview' %}active{% endif %}">
+                    <span class="nav-symbol">▦</span>
+                    <span>Overview</span>
+                </a>
+
+                <a href="/incidents"
+                   class="sidebar-link {% if active_page == 'incidents' %}active{% endif %}">
+                    <span class="nav-symbol">△</span>
+                    <span>Incidents</span>
+                </a>
+
+                <a href="/history"
+                   class="sidebar-link {% if active_page == 'history' %}active{% endif %}">
+                    <span class="nav-symbol">◷</span>
+                    <span>History</span>
+                </a>
+
+                <a href="/approvals"
+                   class="sidebar-link {% if active_page == 'approvals' %}active{% endif %}">
+                    <span class="nav-symbol">✓</span>
+                    <span>Approvals</span>
+                </a>
+
+            </nav>
+
+            <div class="sidebar-monitoring-card">
+                <div class="monitoring-heading">
+                    <span class="monitoring-dot"></span>
+                    <strong>Monitoring service</strong>
+                </div>
+
+                <p>
+                    Read-only Oracle monitoring with human-controlled
+                    recommendations.
+                </p>
+            </div>
+        </div>
+
+        <div class="sidebar-footer">
+            <span class="user-avatar">
+                {{ user.username[0]|upper }}
+            </span>
+
+            <div class="user-details">
+                <strong>{{ user.username }}</strong>
+                <span>{{ user.role|replace('_', ' ')|title }}</span>
+            </div>
+
+            <span class="role-badge">{{ user.role }}</span>
+        </div>
+    </aside>
+
+    <button type="button"
+            class="sidebar-overlay"
+            id="sidebar-overlay"
+            aria-label="Close navigation">
+    </button>
+
+    <div class="app-main">
+
+        <header class="app-topbar">
+            <div class="topbar-left">
+                <button type="button"
+                        class="mobile-menu-button"
+                        id="mobile-menu-button"
+                        aria-controls="app-sidebar"
+                        aria-expanded="false"
+                        aria-label="Open navigation">
+                    ☰
+                </button>
+
+                <div class="page-context">
+                    <span>ORACLE MONITORING</span>
+
+                    <strong>
+                        {% if active_page == 'overview' %}
+                            Database Overview
+                        {% elif active_page == 'incidents' %}
+                            Incident Management
+                        {% elif active_page == 'history' %}
+                            Operational History
+                        {% elif active_page == 'approvals' %}
+                            Human Approvals
+                        {% else %}
+                            Diagnostic Platform
+                        {% endif %}
+                    </strong>
+                </div>
+            </div>
+
+            <div class="topbar-right">
+                <div class="security-summary">
+                    <span class="security-symbol">✓</span>
+
+                    <span>
+                        <strong>Read-only</strong>
+                        <small>No automatic SQL execution</small>
+                    </span>
+                </div>
+
+                <div class="topbar-user">
+                    <span class="user-avatar user-avatar-small">
+                        {{ user.username[0]|upper }}
+                    </span>
+
+                    <span>
+                        <strong>{{ user.username }}</strong>
+                        <small>{{ user.role|replace('_', ' ')|title }}</small>
+                    </span>
+                </div>
+            </div>
+        </header>
+
+        <main class="app-content" id="main-content">
+            <div id="notifications"
+                 class="notification-host"
+                 aria-live="polite">
+            </div>
+
+            {% block content %}{% endblock %}
+        </main>
+
+        <footer class="app-footer">
+            <div>
+                <strong>Oracle Diagnostic Platform</strong>
+                <span>Read-only monitoring and human-approved recommendations.</span>
+            </div>
+
+            <span>No corrective operation is executed automatically.</span>
+        </footer>
+
     </div>
-  </nav>
+</div>
 
-  <main class="container-fluid py-4">
-    <div id="notifications" aria-live="polite"></div>
-    {% block content %}{% endblock %}
-  </main>
+<script src="{{ url_for('static', path='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', path='vendor/chart.umd.js') }}"></script>
 
-  <footer class="container-fluid text-muted small py-3 border-top mt-4">
-    Read-only diagnostics. Corrective actions are recorded, approved by a human and never executed.
-  </footer>
+{% block scripts %}{% endblock %}
 
-  <script src="{{ url_for('static', path='vendor/bootstrap.bundle.min.js') }}"></script>
-  <script src="{{ url_for('static', path='vendor/chart.umd.js') }}"></script>
-  {% block scripts %}{% endblock %}
-  <script src="{{ url_for('static', path='js/app.js') }}"></script>
+<script src="{{ url_for('static', path='js/app.js') }}"></script>
 </body>
 </html>
