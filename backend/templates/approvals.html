@@ -1,133 +1,641 @@
 {% extends "base.html" %}
+
 {% from "_macros.html" import severity_badge %}
 
-{% block title %}Approvals — Oracle Diagnostic Platform{% endblock %}
+{% block title %}Approvals | Oracle Diagnostic Platform{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div>
-    <h1 class="h3 mb-1">Approvals</h1>
-    <p class="text-muted mb-0">Human decisions for corrective recommendations. Nothing is executed automatically.</p>
-  </div>
-</div>
 
-<div class="card mb-3">
-  <div class="card-header">Pending recommendations</div>
-  <div class="card-body p-0">
-    {% if pending %}
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
-        <thead>
-          <tr>
-            <th>Recommendation</th><th>Incident</th><th>Severity</th><th>Cause</th>
-            <th>Action</th><th>Risk</th><th>Created</th>
-            {% if is_admin %}<th>Decision</th>{% endif %}
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in pending %}
-          <tr>
-            <td>{{ row.id }}</td>
-            <td>
-              <a href="/incidents/{{ row.incident_id }}">#{{ row.incident_id }}</a>
-              <div class="small text-muted text-break">{{ row.incident_type }}</div>
-            </td>
-            <td>{{ severity_badge(row.severity) }}</td>
-            <td class="text-break">{{ row.probable_cause or '—' }}</td>
-            <td class="text-break">{{ row.recommended_action }}</td>
-            <td>{{ row.risk }}</td>
-            <td class="text-nowrap">{{ row.created_at }}</td>
-            {% if is_admin %}
-            <td>
-              <div class="d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-sm btn-success"
-                        data-decision="approve" data-recommendation-id="{{ row.id }}">Approve</button>
-                <button type="button" class="btn btn-sm btn-outline-danger"
-                        data-decision="reject" data-recommendation-id="{{ row.id }}">Reject</button>
-              </div>
-            </td>
-            {% endif %}
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <div class="empty-state p-5 text-center">
-      <p class="mb-1 fw-semibold">No recommendations are waiting for a decision.</p>
-      <p class="small text-muted mb-0">Corrective recommendations appear here when an incident is detected.</p>
-    </div>
-    {% endif %}
-  </div>
-</div>
+<section class="dashboard-page-header">
+    <div>
+        <div class="page-heading-label">HUMAN GOVERNANCE</div>
 
-<div class="card">
-  <div class="card-header">Decision history</div>
-  <div class="card-body p-0">
-    {% if decisions %}
-    <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0">
-        <thead>
-          <tr>
-            <th>Recommendation</th><th>Incident</th><th>Type</th><th>Decision</th>
-            <th>By</th><th>When</th><th>Comment</th><th>Executed</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for decision in decisions %}
-          <tr>
-            <td>{{ decision.recommendation_id }}</td>
-            <td><a href="/incidents/{{ decision.incident_id }}">#{{ decision.incident_id }}</a></td>
-            <td class="text-break">{{ decision.incident_type }}</td>
-            <td>
-              <span class="badge {% if decision.decision == 'APPROVED' %}text-bg-success{% else %}text-bg-danger{% endif %}">
-                {{ decision.decision }}
-              </span>
-            </td>
-            <td>{{ decision.decided_by }}</td>
-            <td class="text-nowrap">{{ decision.decided_at }}</td>
-            <td class="text-break">{{ decision.comment or '—' }}</td>
-            <td>
-              <span class="badge {% if decision.execution_performed %}text-bg-danger{% else %}text-bg-secondary{% endif %}">
-                {{ 'Yes' if decision.execution_performed else 'No' }}
-              </span>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+        <h1>Recommendation approvals</h1>
+
+        <p>
+            Review corrective recommendations, assess operational risk,
+            and record auditable human decisions.
+        </p>
     </div>
-    {% else %}
-    <div class="empty-state p-5 text-center">
-      <p class="mb-1 fw-semibold">No decisions recorded yet.</p>
-      <p class="small text-muted mb-0">Approvals and rejections are audited here.</p>
+
+    <div class="page-header-actions">
+        <a class="btn btn-outline-secondary" href="/incidents">
+            <span aria-hidden="true">←</span>
+            View incidents
+        </a>
     </div>
-    {% endif %}
-  </div>
-</div>
+</section>
+
+
+<!-- Safety notice -->
+
+<section class="approval-safety-banner">
+    <div class="approval-safety-icon" aria-hidden="true">
+        ✓
+    </div>
+
+    <div class="approval-safety-content">
+        <span>CONTROLLED WORKFLOW</span>
+
+        <strong>Human approval does not execute corrective SQL</strong>
+
+        <p>
+            Approval or rejection records an administrator’s decision in
+            the audit history. The platform never executes Oracle SQL or
+            applies corrective database operations automatically.
+        </p>
+    </div>
+
+    <span class="approval-safety-state">
+        Read-only
+    </span>
+</section>
+
+
+<!-- Approval summary -->
+
+<section class="approval-summary-grid">
+
+    <article class="approval-summary-card">
+        <span class="approval-summary-icon approval-icon-orange">
+            ◷
+        </span>
+
+        <div>
+            <span>Pending review</span>
+
+            <strong>{{ pending|length }}</strong>
+
+            <small>
+                Recommendation{% if pending|length != 1 %}s{% endif %}
+                waiting for a decision
+            </small>
+        </div>
+    </article>
+
+
+    <article class="approval-summary-card">
+        <span class="approval-summary-icon approval-icon-green">
+            ✓
+        </span>
+
+        <div>
+            <span>Approved decisions</span>
+
+            <strong>
+                {{ decisions
+                    |selectattr("decision", "equalto", "APPROVED")
+                    |list
+                    |length
+                }}
+            </strong>
+
+            <small>Recommendations approved by administrators</small>
+        </div>
+    </article>
+
+
+    <article class="approval-summary-card">
+        <span class="approval-summary-icon approval-icon-red">
+            ×
+        </span>
+
+        <div>
+            <span>Rejected decisions</span>
+
+            <strong>
+                {{ decisions
+                    |selectattr("decision", "equalto", "REJECTED")
+                    |list
+                    |length
+                }}
+            </strong>
+
+            <small>Recommendations rejected after review</small>
+        </div>
+    </article>
+
+
+    <article class="approval-summary-card">
+        <span class="approval-summary-icon approval-icon-blue">
+            ◎
+        </span>
+
+        <div>
+            <span>Total decisions</span>
+
+            <strong>{{ decisions|length }}</strong>
+
+            <small>Audited approval and rejection records</small>
+        </div>
+    </article>
+
+</section>
+
+
+<!-- Pending recommendations -->
+
+<section class="card pending-approval-card">
+    <div class="card-header card-header-rich">
+        <div>
+            <span class="card-eyebrow">ACTION REQUIRED</span>
+            <strong>Pending recommendations</strong>
+        </div>
+
+        <span class="results-counter">
+            {{ pending|length }}
+            pending
+        </span>
+    </div>
+
+    <div class="card-body p-0">
+        {% if pending %}
+
+            <!-- Desktop/tablet table -->
+
+            <div class="approval-table-view">
+                <div class="table-responsive">
+                    <table class="table modern-table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Recommendation</th>
+                                <th>Incident</th>
+                                <th>Severity</th>
+                                <th>Probable cause</th>
+                                <th>Recommended action</th>
+                                <th>Risk</th>
+                                <th>Created</th>
+
+                                {% if is_admin %}
+                                    <th>Decision</th>
+                                {% endif %}
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for row in pending %}
+                            <tr>
+                                <td>
+                                    <span class="recommendation-identifier">
+                                        #{{ row.id }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <a
+                                        href="/incidents/{{ row.incident_id }}"
+                                        class="approval-incident-link"
+                                    >
+                                        Incident #{{ row.incident_id }}
+                                    </a>
+
+                                    <span class="approval-incident-type">
+                                        {{ row.incident_type }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    {{ severity_badge(row.severity) }}
+                                </td>
+
+                                <td class="approval-text-cell">
+                                    {% if row.probable_cause %}
+                                        {{ row.probable_cause }}
+                                    {% else %}
+                                        <span class="metadata-unavailable">
+                                            N/A
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td class="approval-text-cell">
+                                    {{ row.recommended_action }}
+                                </td>
+
+                                <td>
+                                    <span class="risk-badge risk-{{ (row.risk or 'unknown')|lower }}">
+                                        {{ row.risk or "UNKNOWN" }}
+                                    </span>
+                                </td>
+
+                                <td class="text-nowrap">
+                                    <span class="table-date">
+                                        {{ row.created_at }}
+                                    </span>
+                                </td>
+
+                                {% if is_admin %}
+                                <td>
+                                    <div class="approval-decision-buttons">
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-success"
+                                            data-decision="approve"
+                                            data-recommendation-id="{{ row.id }}"
+                                        >
+                                            Approve
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            data-decision="reject"
+                                            data-recommendation-id="{{ row.id }}"
+                                        >
+                                            Reject
+                                        </button>
+                                    </div>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+
+            <!-- Mobile cards -->
+
+            <div class="approval-mobile-list">
+                {% for row in pending %}
+                <article class="approval-mobile-card">
+                    <div class="approval-mobile-header">
+                        <div>
+                            <span class="approval-mobile-id">
+                                Recommendation #{{ row.id }}
+                            </span>
+
+                            <a href="/incidents/{{ row.incident_id }}">
+                                Incident #{{ row.incident_id }}
+                            </a>
+                        </div>
+
+                        {{ severity_badge(row.severity) }}
+                    </div>
+
+                    <span class="approval-mobile-type">
+                        {{ row.incident_type }}
+                    </span>
+
+                    <div class="approval-mobile-section">
+                        <span>Probable cause</span>
+
+                        <p>
+                            {{ row.probable_cause or "Not supplied" }}
+                        </p>
+                    </div>
+
+                    <div class="approval-mobile-section">
+                        <span>Recommended action</span>
+
+                        <p>{{ row.recommended_action }}</p>
+                    </div>
+
+                    <div class="approval-mobile-metadata">
+                        <div>
+                            <span>Risk</span>
+
+                            <span class="risk-badge risk-{{ (row.risk or 'unknown')|lower }}">
+                                {{ row.risk or "UNKNOWN" }}
+                            </span>
+                        </div>
+
+                        <div>
+                            <span>Created</span>
+                            <strong>{{ row.created_at }}</strong>
+                        </div>
+                    </div>
+
+                    {% if is_admin %}
+                    <div class="approval-mobile-actions">
+                        <button
+                            type="button"
+                            class="btn btn-success"
+                            data-decision="approve"
+                            data-recommendation-id="{{ row.id }}"
+                        >
+                            Approve
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn btn-outline-danger"
+                            data-decision="reject"
+                            data-recommendation-id="{{ row.id }}"
+                        >
+                            Reject
+                        </button>
+                    </div>
+                    {% endif %}
+                </article>
+                {% endfor %}
+            </div>
+
+        {% else %}
+
+            <div class="empty-state dashboard-empty-state approval-empty-state">
+                <span class="empty-state-icon">✓</span>
+
+                <strong>No recommendations are waiting for a decision</strong>
+
+                <p>
+                    Corrective recommendations requiring human approval
+                    will appear here when generated from a diagnostic
+                    incident.
+                </p>
+
+                <a class="btn btn-primary" href="/incidents">
+                    Review incidents
+                </a>
+            </div>
+
+        {% endif %}
+    </div>
+</section>
+
+
+<!-- Decision history -->
+
+<section class="card approval-history-card">
+    <div class="card-header card-header-rich">
+        <div>
+            <span class="card-eyebrow">AUDIT TRAIL</span>
+            <strong>Decision history</strong>
+        </div>
+
+        <span class="results-counter">
+            {{ decisions|length }}
+            decision{% if decisions|length != 1 %}s{% endif %}
+        </span>
+    </div>
+
+    <div class="card-body p-0">
+        {% if decisions %}
+
+            <div class="approval-history-table-view">
+                <div class="table-responsive">
+                    <table class="table modern-table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Recommendation</th>
+                                <th>Incident</th>
+                                <th>Type</th>
+                                <th>Decision</th>
+                                <th>Decision by</th>
+                                <th>Decision time</th>
+                                <th>Comment</th>
+                                <th>Executed</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for decision in decisions %}
+                            <tr>
+                                <td>
+                                    <span class="recommendation-identifier">
+                                        #{{ decision.recommendation_id }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <a
+                                        href="/incidents/{{ decision.incident_id }}"
+                                        class="approval-incident-link"
+                                    >
+                                        #{{ decision.incident_id }}
+                                    </a>
+                                </td>
+
+                                <td>
+                                    <span class="approval-history-type">
+                                        {{ decision.incident_type }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <span
+                                        class="
+                                            decision-state
+                                            decision-state-{{ decision.decision|lower }}
+                                        "
+                                    >
+                                        {{ decision.decision }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <strong class="decision-actor">
+                                        {{ decision.decided_by }}
+                                    </strong>
+                                </td>
+
+                                <td class="text-nowrap">
+                                    <span class="table-date">
+                                        {{ decision.decided_at }}
+                                    </span>
+                                </td>
+
+                                <td class="approval-comment-cell">
+                                    {% if decision.comment %}
+                                        {{ decision.comment }}
+                                    {% else %}
+                                        <span class="metadata-unavailable">
+                                            No comment
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if decision.execution_performed %}
+                                        <span class="execution-state execution-state-danger">
+                                            Yes
+                                        </span>
+                                    {% else %}
+                                        <span class="execution-state execution-state-safe">
+                                            No
+                                        </span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+
+            <!-- Mobile decision history -->
+
+            <div class="approval-history-mobile-list">
+                {% for decision in decisions %}
+                <article class="approval-history-mobile-card">
+                    <div class="approval-history-mobile-top">
+                        <div>
+                            <span>
+                                Recommendation
+                                #{{ decision.recommendation_id }}
+                            </span>
+
+                            <a href="/incidents/{{ decision.incident_id }}">
+                                Incident #{{ decision.incident_id }}
+                            </a>
+                        </div>
+
+                        <span
+                            class="
+                                decision-state
+                                decision-state-{{ decision.decision|lower }}
+                            "
+                        >
+                            {{ decision.decision }}
+                        </span>
+                    </div>
+
+                    <span class="approval-history-mobile-type">
+                        {{ decision.incident_type }}
+                    </span>
+
+                    <dl class="approval-history-mobile-metadata">
+                        <div>
+                            <dt>Decision by</dt>
+                            <dd>{{ decision.decided_by }}</dd>
+                        </div>
+
+                        <div>
+                            <dt>Decision time</dt>
+                            <dd>{{ decision.decided_at }}</dd>
+                        </div>
+
+                        <div>
+                            <dt>Executed</dt>
+
+                            <dd>
+                                {% if decision.execution_performed %}
+                                    Yes
+                                {% else %}
+                                    No
+                                {% endif %}
+                            </dd>
+                        </div>
+                    </dl>
+
+                    {% if decision.comment %}
+                    <div class="approval-history-comment">
+                        <strong>Decision comment</strong>
+                        <p>{{ decision.comment }}</p>
+                    </div>
+                    {% endif %}
+                </article>
+                {% endfor %}
+            </div>
+
+        {% else %}
+
+            <div class="empty-state dashboard-empty-state">
+                <span class="empty-state-icon">◷</span>
+
+                <strong>No decisions recorded yet</strong>
+
+                <p>
+                    Approved and rejected recommendations will be retained
+                    here as an auditable decision history.
+                </p>
+            </div>
+
+        {% endif %}
+    </div>
+</section>
+
+
+<!-- Decision modal, admin only -->
 
 {% if is_admin %}
-<div class="modal fade" id="decision-modal" tabindex="-1" aria-labelledby="decision-title" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h2 class="modal-title fs-5" id="decision-title">Recommendation decision</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body">
-        <p class="small text-muted">
-          A comment is required to reject. Decisions are audited and never execute Oracle SQL.
-        </p>
-        <label class="form-label" for="decision-comment">Comment</label>
-        <textarea class="form-control" id="decision-comment" maxlength="500" rows="3"
-                  placeholder="Reason for the decision"></textarea>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button type="button" class="btn btn-primary" id="decision-submit">Record decision</button>
-      </div>
+<div
+    class="modal fade"
+    id="decision-modal"
+    tabindex="-1"
+    aria-labelledby="decision-title"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content approval-decision-modal">
+            <div class="modal-header">
+                <div>
+                    <span class="modal-eyebrow">
+                        HUMAN DECISION
+                    </span>
+
+                    <h2
+                        class="modal-title fs-5"
+                        id="decision-title"
+                    >
+                        Recommendation decision
+                    </h2>
+                </div>
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Close"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="modal-security-notice">
+                    <span aria-hidden="true">✓</span>
+
+                    <p>
+                        This decision is recorded in the audit history.
+                        No Oracle SQL or corrective action is executed.
+                    </p>
+                </div>
+
+                <label
+                    class="form-label"
+                    for="decision-comment"
+                >
+                    Decision comment
+                </label>
+
+                <textarea
+                    class="form-control"
+                    id="decision-comment"
+                    maxlength="500"
+                    rows="4"
+                    placeholder="Explain the reason for this decision"
+                ></textarea>
+
+                <div class="form-helper-row">
+                    <span>
+                        A comment is required when rejecting.
+                    </span>
+
+                    <span>Maximum 500 characters</span>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-bs-dismiss="modal"
+                >
+                    Cancel
+                </button>
+
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    id="decision-submit"
+                >
+                    Record decision
+                </button>
+            </div>
+        </div>
     </div>
-  </div>
 </div>
 {% endif %}
+
 {% endblock %}
