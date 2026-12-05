@@ -1,116 +1,513 @@
 {% extends "base.html" %}
+
 {% from "_macros.html" import severity_badge, status_badge %}
 
-{% block title %}History — Oracle Diagnostic Platform{% endblock %}
+{% block title %}History | Oracle Diagnostic Platform{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div>
-    <h1 class="h3 mb-1">Incident history</h1>
-    <p class="text-muted mb-0">Resolved incidents, false positives, recurrences and status changes.</p>
-  </div>
-  <a class="btn btn-outline-secondary" href="/incidents">Back to incidents</a>
-</div>
 
-<div class="row g-3 mb-3">
-  <div class="col-6 col-md-4">
-    <div class="card"><div class="card-body">
-      <h2 class="h6 text-uppercase text-muted">Resolved</h2>
-      <p class="metric-value mb-0">{{ resolved_count }}</p>
-    </div></div>
-  </div>
-  <div class="col-6 col-md-4">
-    <div class="card"><div class="card-body">
-      <h2 class="h6 text-uppercase text-muted">False positives</h2>
-      <p class="metric-value mb-0">{{ false_positive_count }}</p>
-    </div></div>
-  </div>
-  <div class="col-6 col-md-4">
-    <div class="card"><div class="card-body">
-      <h2 class="h6 text-uppercase text-muted">Recurrences</h2>
-      <p class="metric-value mb-0">{{ recurrence_count }}</p>
-    </div></div>
-  </div>
-</div>
+<section class="dashboard-page-header">
+    <div>
+        <div class="page-heading-label">OPERATIONAL ARCHIVE</div>
 
-<div class="card">
-  <div class="card-body p-0">
-    {% if incidents %}
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
-        <thead>
-          <tr>
-            <th>ID</th><th>Severity</th><th>Type</th><th>Status</th>
-            <th>Occurrences</th><th>First detected</th><th>Resolved</th>
-            <th>Source</th><th>Details</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for incident in incidents %}
-          <tr>
-            <td>{{ incident.id }}</td>
-            <td>{{ severity_badge(incident.severity) }}</td>
-            <td class="text-break">
-              {{ incident.incident_type }}
-              {% if incident.occurrence_count > 1 %}
-              <span class="badge text-bg-info ms-1">Recurring</span>
-              {% endif %}
-            </td>
-            <td>
-              {{ status_badge(incident.status) }}
-              {% if incident.false_positive %}
-              <span class="badge text-bg-warning ms-1">False positive</span>
-              {% if incident.false_positive_comment %}
-              <div class="small text-muted text-break">{{ incident.false_positive_comment }}</div>
-              {% endif %}
-              {% endif %}
-            </td>
-            <td>{{ incident.occurrence_count }}</td>
-            <td class="text-nowrap">{{ incident.first_detected_at }}</td>
-            <td class="text-nowrap">{{ incident.resolved_at or '—' }}</td>
-            <td>{{ incident.resolution_source or '—' }}</td>
-            <td>
-              <a class="btn btn-sm btn-outline-secondary" href="/incidents/{{ incident.id }}">Open</a>
-              <details class="mt-2 small">
-                <summary class="text-muted">History ({{ incident.status_history|length }})</summary>
-                {% if incident.status_history %}
-                <ul class="list-unstyled mt-2 mb-0">
-                  {% for change in incident.status_history %}
-                  <li class="mb-1">
-                    <span class="text-muted">{{ change.changed_at }}</span>
-                    — {{ change.old_status or '—' }} → <strong>{{ change.new_status }}</strong>
-                    by {{ change.changed_by }}{% if change.comment %}: {{ change.comment }}{% endif %}
-                  </li>
-                  {% endfor %}
-                </ul>
-                {% else %}
-                <p class="text-muted mb-0">No status changes.</p>
-                {% endif %}
-                {% if incident.decisions %}
-                <p class="fw-semibold mt-2 mb-1">Decisions</p>
-                <ul class="list-unstyled mb-0">
-                  {% for decision in incident.decisions %}
-                  <li class="mb-1">
-                    Recommendation {{ decision.recommendation_id }}:
-                    <strong>{{ decision.decision }}</strong> by {{ decision.decided_by }}
-                    {% if decision.comment %}— {{ decision.comment }}{% endif %}
-                  </li>
-                  {% endfor %}
-                </ul>
-                {% endif %}
-              </details>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+        <h1>Incident history</h1>
+
+        <p>
+            Review resolved incidents, false-positive decisions,
+            recurring findings, lifecycle changes, and approval records.
+        </p>
     </div>
-    {% else %}
-    <div class="empty-state p-5 text-center">
-      <p class="mb-1 fw-semibold">No incident history yet.</p>
-      <p class="small text-muted mb-0">Incidents appear here after the first monitoring cycle.</p>
+
+    <div class="page-header-actions">
+        <a class="btn btn-outline-secondary" href="/incidents">
+            <span aria-hidden="true">←</span>
+            Back to incidents
+        </a>
     </div>
-    {% endif %}
-  </div>
-</div>
+</section>
+
+
+<!-- History summary -->
+
+<section class="history-summary-grid">
+
+    <article class="history-summary-card history-summary-resolved">
+        <div class="history-summary-top">
+            <span class="history-summary-label">Resolved</span>
+
+            <span class="history-summary-icon" aria-hidden="true">
+                ✓
+            </span>
+        </div>
+
+        <strong class="history-summary-number">
+            {{ resolved_count }}
+        </strong>
+
+        <p>
+            Incidents completed through an administrative or monitoring
+            workflow.
+        </p>
+
+        <div class="history-summary-footer">
+            <span class="state-dot state-dot-success"></span>
+            Closed lifecycle records
+        </div>
+    </article>
+
+
+    <article class="history-summary-card history-summary-false-positive">
+        <div class="history-summary-top">
+            <span class="history-summary-label">False positives</span>
+
+            <span class="history-summary-icon" aria-hidden="true">
+                !
+            </span>
+        </div>
+
+        <strong class="history-summary-number">
+            {{ false_positive_count }}
+        </strong>
+
+        <p>
+            Findings reviewed and classified as non-actionable by an
+            administrator.
+        </p>
+
+        <div class="history-summary-footer">
+            <span class="state-dot state-dot-warning"></span>
+            Human-reviewed classifications
+        </div>
+    </article>
+
+
+    <article class="history-summary-card history-summary-recurrence">
+        <div class="history-summary-top">
+            <span class="history-summary-label">Recurrences</span>
+
+            <span class="history-summary-icon" aria-hidden="true">
+                ↻
+            </span>
+        </div>
+
+        <strong class="history-summary-number">
+            {{ recurrence_count }}
+        </strong>
+
+        <p>
+            Incidents detected more than once for the same operational
+            fingerprint.
+        </p>
+
+        <div class="history-summary-footer">
+            <span class="state-dot history-state-purple"></span>
+            Repeated diagnostic findings
+        </div>
+    </article>
+
+</section>
+
+
+<!-- History explanation -->
+
+<section class="history-information-banner">
+    <div class="history-information-icon" aria-hidden="true">
+        ◷
+    </div>
+
+    <div>
+        <span>HISTORICAL RECORDS</span>
+
+        <strong>Auditable incident lifecycle</strong>
+
+        <p>
+            Every status transition, human decision, recurrence, and
+            resolution source remains visible for operational review.
+        </p>
+    </div>
+</section>
+
+
+<!-- History records -->
+
+<section class="card history-records-card">
+    <div class="card-header card-header-rich">
+        <div>
+            <span class="card-eyebrow">ARCHIVE</span>
+            <strong>Historical incident records</strong>
+        </div>
+
+        <span class="results-counter">
+            {{ incidents|length }}
+            record{% if incidents|length != 1 %}s{% endif %}
+        </span>
+    </div>
+
+    <div class="card-body p-0">
+        {% if incidents %}
+
+            <!-- Desktop and tablet history table -->
+
+            <div class="history-table-view">
+                <div class="table-responsive">
+                    <table class="table modern-table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Incident</th>
+                                <th>Severity</th>
+                                <th>Type</th>
+                                <th>Final status</th>
+                                <th>Occurrences</th>
+                                <th>First detected</th>
+                                <th>Resolved</th>
+                                <th>Resolution source</th>
+                                <th>
+                                    <span class="visually-hidden">
+                                        Actions
+                                    </span>
+                                </th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for incident in incidents %}
+                            <tr>
+                                <td>
+                                    <a
+                                        href="/incidents/{{ incident.id }}"
+                                        class="incident-identifier"
+                                    >
+                                        #{{ incident.id }}
+                                    </a>
+                                </td>
+
+                                <td>
+                                    {{ severity_badge(incident.severity) }}
+                                </td>
+
+                                <td>
+                                    <div class="history-type-cell">
+                                        <strong>
+                                            {{ incident.incident_type }}
+                                        </strong>
+
+                                        {% if incident.occurrence_count > 1 %}
+                                            <span class="history-recurring-badge">
+                                                Recurring
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <div class="history-status-cell">
+                                        {{ status_badge(incident.status) }}
+
+                                        {% if incident.false_positive %}
+                                            <span class="history-false-positive-badge">
+                                                False positive
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <span class="occurrence-count">
+                                        {{ incident.occurrence_count }}
+                                    </span>
+                                </td>
+
+                                <td class="text-nowrap">
+                                    <span class="table-date">
+                                        {{ incident.first_detected_at }}
+                                    </span>
+                                </td>
+
+                                <td class="text-nowrap">
+                                    {% if incident.resolved_at %}
+                                        <span class="table-date">
+                                            {{ incident.resolved_at }}
+                                        </span>
+                                    {% else %}
+                                        <span class="metadata-unavailable">
+                                            N/A
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if incident.resolution_source %}
+                                        <span class="resolution-source">
+                                            {{ incident.resolution_source }}
+                                        </span>
+                                    {% else %}
+                                        <span class="metadata-unavailable">
+                                            N/A
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td class="text-end">
+                                    <div class="history-actions">
+                                        <a
+                                            class="btn btn-sm btn-outline-secondary"
+                                            href="/incidents/{{ incident.id }}"
+                                        >
+                                            Open
+                                            <span aria-hidden="true">→</span>
+                                        </a>
+
+                                        <details class="history-details">
+                                            <summary>
+                                                Timeline
+                                            </summary>
+
+                                            <div class="history-details-panel">
+                                                <div class="history-details-heading">
+                                                    <strong>
+                                                        Incident timeline
+                                                    </strong>
+
+                                                    <span>
+                                                        {{ incident.status_history|length }}
+                                                        change{% if incident.status_history|length != 1 %}s{% endif %}
+                                                    </span>
+                                                </div>
+
+                                                {% if incident.false_positive_comment %}
+                                                <div class="history-note">
+                                                    <strong>
+                                                        False-positive note
+                                                    </strong>
+
+                                                    <p>
+                                                        {{ incident.false_positive_comment }}
+                                                    </p>
+                                                </div>
+                                                {% endif %}
+
+                                                {% if incident.status_history %}
+                                                <ol class="history-mini-timeline">
+                                                    {% for change in incident.status_history %}
+                                                    <li>
+                                                        <span class="history-mini-marker"></span>
+
+                                                        <div>
+                                                            <strong>
+                                                                {{ change.old_status or "Created" }}
+                                                                →
+                                                                {{ change.new_status }}
+                                                            </strong>
+
+                                                            <span>
+                                                                {{ change.changed_at }}
+                                                                ·
+                                                                {{ change.changed_by }}
+                                                            </span>
+
+                                                            {% if change.comment %}
+                                                                <p>
+                                                                    {{ change.comment }}
+                                                                </p>
+                                                            {% endif %}
+                                                        </div>
+                                                    </li>
+                                                    {% endfor %}
+                                                </ol>
+                                                {% else %}
+                                                <p class="history-no-data">
+                                                    No status changes recorded.
+                                                </p>
+                                                {% endif %}
+
+                                                {% if incident.decisions %}
+                                                <div class="history-decision-section">
+                                                    <strong>
+                                                        Approval decisions
+                                                    </strong>
+
+                                                    <ul>
+                                                        {% for decision in incident.decisions %}
+                                                        <li>
+                                                            <span>
+                                                                Recommendation
+                                                                #{{ decision.recommendation_id }}
+                                                            </span>
+
+                                                            <strong>
+                                                                {{ decision.decision }}
+                                                            </strong>
+
+                                                            <small>
+                                                                By {{ decision.decided_by }}
+                                                            </small>
+
+                                                            {% if decision.comment %}
+                                                                <p>
+                                                                    {{ decision.comment }}
+                                                                </p>
+                                                            {% endif %}
+                                                        </li>
+                                                        {% endfor %}
+                                                    </ul>
+                                                </div>
+                                                {% endif %}
+                                            </div>
+                                        </details>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+
+            <!-- Mobile history cards -->
+
+            <div class="history-mobile-list">
+                {% for incident in incidents %}
+                <article class="history-mobile-card">
+
+                    <div class="history-mobile-header">
+                        <div>
+                            <span class="history-mobile-id">
+                                Incident #{{ incident.id }}
+                            </span>
+
+                            <strong>
+                                {{ incident.incident_type }}
+                            </strong>
+                        </div>
+
+                        {{ severity_badge(incident.severity) }}
+                    </div>
+
+                    <div class="history-mobile-badges">
+                        {{ status_badge(incident.status) }}
+
+                        {% if incident.false_positive %}
+                            <span class="history-false-positive-badge">
+                                False positive
+                            </span>
+                        {% endif %}
+
+                        {% if incident.occurrence_count > 1 %}
+                            <span class="history-recurring-badge">
+                                Recurring
+                            </span>
+                        {% endif %}
+                    </div>
+
+                    {% if incident.false_positive_comment %}
+                    <div class="history-mobile-note">
+                        <strong>Review note</strong>
+
+                        <p>
+                            {{ incident.false_positive_comment }}
+                        </p>
+                    </div>
+                    {% endif %}
+
+                    <dl class="history-mobile-metadata">
+                        <div>
+                            <dt>Occurrences</dt>
+                            <dd>{{ incident.occurrence_count }}</dd>
+                        </div>
+
+                        <div>
+                            <dt>First detected</dt>
+                            <dd>{{ incident.first_detected_at }}</dd>
+                        </div>
+
+                        <div>
+                            <dt>Resolved</dt>
+
+                            <dd>
+                                {% if incident.resolved_at %}
+                                    {{ incident.resolved_at }}
+                                {% else %}
+                                    N/A
+                                {% endif %}
+                            </dd>
+                        </div>
+
+                        <div>
+                            <dt>Resolution source</dt>
+
+                            <dd>
+                                {{ incident.resolution_source or "N/A" }}
+                            </dd>
+                        </div>
+                    </dl>
+
+                    {% if incident.status_history %}
+                    <details class="history-mobile-timeline">
+                        <summary>
+                            View lifecycle timeline
+                            <span>
+                                {{ incident.status_history|length }}
+                            </span>
+                        </summary>
+
+                        <ol>
+                            {% for change in incident.status_history %}
+                            <li>
+                                <strong>
+                                    {{ change.old_status or "Created" }}
+                                    →
+                                    {{ change.new_status }}
+                                </strong>
+
+                                <span>
+                                    {{ change.changed_at }}
+                                    ·
+                                    {{ change.changed_by }}
+                                </span>
+
+                                {% if change.comment %}
+                                    <p>
+                                        {{ change.comment }}
+                                    </p>
+                                {% endif %}
+                            </li>
+                            {% endfor %}
+                        </ol>
+                    </details>
+                    {% endif %}
+
+                    <a
+                        class="btn btn-outline-secondary w-100"
+                        href="/incidents/{{ incident.id }}"
+                    >
+                        Open incident record
+                        <span aria-hidden="true">→</span>
+                    </a>
+                </article>
+                {% endfor %}
+            </div>
+
+        {% else %}
+
+            <div class="empty-state dashboard-empty-state history-empty-state">
+                <span class="empty-state-icon">◷</span>
+
+                <strong>No incident history yet</strong>
+
+                <p>
+                    Resolved incidents, false-positive decisions, and
+                    recurring findings will appear here after monitoring
+                    activity is recorded.
+                </p>
+
+                <a class="btn btn-primary" href="/incidents">
+                    View active incidents
+                </a>
+            </div>
+
+        {% endif %}
+    </div>
+</section>
+
 {% endblock %}
