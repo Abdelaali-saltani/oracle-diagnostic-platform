@@ -1,85 +1,404 @@
 {% extends "base.html" %}
+
 {% from "_macros.html" import severity_badge, status_badge %}
 
-{% block title %}Incidents — Oracle Diagnostic Platform{% endblock %}
+{% block title %}Incidents | Oracle Diagnostic Platform{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div>
-    <h1 class="h3 mb-1">Incidents</h1>
-    <p class="text-muted mb-0">Unresolved incidents, filterable by status, severity and type.</p>
-  </div>
-  <a class="btn btn-outline-secondary" href="/history">View history</a>
-</div>
 
-<form method="get" action="/incidents" class="card card-body mb-3">
-  <div class="row g-2 align-items-end">
-    <div class="col-12 col-md-3">
-      <label class="form-label" for="filter-status">Status</label>
-      <select class="form-select" id="filter-status" name="status">
-        <option value="">All unresolved</option>
-        {% for value in ['OPEN', 'ACKNOWLEDGED', 'UNDER_INVESTIGATION', 'RESOLVED'] %}
-        <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-12 col-md-3">
-      <label class="form-label" for="filter-severity">Severity</label>
-      <select class="form-select" id="filter-severity" name="severity">
-        <option value="">All severities</option>
-        {% for value in ['CRITICAL', 'WARNING', 'INFO'] %}
-        <option value="{{ value }}" {% if filters.severity == value %}selected{% endif %}>{{ value }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-12 col-md-4">
-      <label class="form-label" for="filter-type">Incident type</label>
-      <input class="form-control" id="filter-type" name="incident_type"
-             value="{{ filters.incident_type }}" placeholder="e.g. HIGH_CPU">
-    </div>
-    <div class="col-12 col-md-2 d-flex gap-2">
-      <button class="btn btn-primary w-100" type="submit">Filter</button>
-      <a class="btn btn-outline-secondary" href="/incidents">Reset</a>
-    </div>
-  </div>
-</form>
+<section class="dashboard-page-header">
+    <div>
+        <div class="page-heading-label">INCIDENT OPERATIONS</div>
 
-<div class="card">
-  <div class="card-body p-0">
-    {% if incidents %}
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
-        <thead>
-          <tr>
-            <th>ID</th><th>Severity</th><th>Type</th><th>Description</th>
-            <th>Status</th><th>Occurrences</th><th>First detected</th>
-            <th>Last detected</th><th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for incident in incidents %}
-          <tr>
-            <td>{{ incident.id }}</td>
-            <td>{{ severity_badge(incident.severity) }}</td>
-            <td class="text-break">{{ incident.incident_type }}</td>
-            <td class="text-break">{{ incident.description }}</td>
-            <td>{{ status_badge(incident.status) }}</td>
-            <td>{{ incident.occurrence_count }}</td>
-            <td class="text-nowrap">{{ incident.first_detected_at }}</td>
-            <td class="text-nowrap">{{ incident.last_detected_at }}</td>
-            <td><a class="btn btn-sm btn-outline-secondary" href="/incidents/{{ incident.id }}">Details</a></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+        <h1>Incident management</h1>
+
+        <p>
+            Review active diagnostic findings, filter operational alerts,
+            and open detailed investigation records.
+        </p>
     </div>
-    {% else %}
-    <div class="empty-state p-5 text-center">
-      <p class="mb-1 fw-semibold">No incidents match these filters.</p>
-      <p class="small text-muted mb-3">Try clearing the filters or run a monitoring cycle.</p>
-      <a class="btn btn-sm btn-outline-primary" href="/incidents">Clear filters</a>
+
+    <div class="page-header-actions">
+        <a class="btn btn-outline-secondary" href="/history">
+            <span aria-hidden="true">â—·</span>
+            View incident history
+        </a>
     </div>
-    {% endif %}
-  </div>
-</div>
+</section>
+
+
+<!-- Incident summary cards -->
+
+<section class="incident-summary-grid">
+
+    <article class="incident-summary-card">
+        <div class="incident-summary-icon summary-icon-red" aria-hidden="true">
+            â–³
+        </div>
+
+        <div>
+            <span>Displayed incidents</span>
+            <strong>{{ incidents|length }}</strong>
+        </div>
+    </article>
+
+    <article class="incident-summary-card">
+        <div class="incident-summary-icon summary-icon-orange" aria-hidden="true">
+            !
+        </div>
+
+        <div>
+            <span>Critical displayed</span>
+
+            <strong>
+                {{ incidents
+                    |selectattr("severity", "equalto", "CRITICAL")
+                    |list
+                    |length
+                }}
+            </strong>
+        </div>
+    </article>
+
+    <article class="incident-summary-card">
+        <div class="incident-summary-icon summary-icon-blue" aria-hidden="true">
+            â—‰
+        </div>
+
+        <div>
+            <span>Open displayed</span>
+
+            <strong>
+                {{ incidents
+                    |selectattr("status", "equalto", "OPEN")
+                    |list
+                    |length
+                }}
+            </strong>
+        </div>
+    </article>
+
+    <article class="incident-summary-card">
+        <div class="incident-summary-icon summary-icon-purple" aria-hidden="true">
+            â†—
+        </div>
+
+        <div>
+            <span>Under investigation</span>
+
+            <strong>
+                {{ incidents
+                    |selectattr("status", "equalto", "UNDER_INVESTIGATION")
+                    |list
+                    |length
+                }}
+            </strong>
+        </div>
+    </article>
+
+</section>
+
+
+<!-- Filters -->
+
+<section class="card incident-filter-card">
+    <div class="card-header card-header-rich">
+        <div>
+            <span class="card-eyebrow">FILTERS</span>
+            <strong>Refine incident results</strong>
+        </div>
+
+        {% if
+            filters.status or
+            filters.severity or
+            filters.incident_type
+        %}
+            <span class="active-filter-indicator">
+                Filters active
+            </span>
+        {% else %}
+            <span class="card-header-note">
+                Showing unresolved incidents
+            </span>
+        {% endif %}
+    </div>
+
+    <div class="card-body">
+        <form
+            method="get"
+            action="/incidents"
+            class="incident-filter-form"
+        >
+            <div class="filter-field">
+                <label class="form-label" for="filter-status">
+                    Incident status
+                </label>
+
+                <select
+                    class="form-select"
+                    id="filter-status"
+                    name="status"
+                >
+                    <option value="">All unresolved statuses</option>
+
+                    {% for value in [
+                        "OPEN",
+                        "ACKNOWLEDGED",
+                        "UNDER_INVESTIGATION",
+                        "RESOLVED"
+                    ] %}
+                        <option
+                            value="{{ value }}"
+                            {% if filters.status == value %}selected{% endif %}
+                        >
+                            {{ value|replace("_", " ")|title }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="filter-field">
+                <label class="form-label" for="filter-severity">
+                    Severity
+                </label>
+
+                <select
+                    class="form-select"
+                    id="filter-severity"
+                    name="severity"
+                >
+                    <option value="">All severity levels</option>
+
+                    {% for value in [
+                        "CRITICAL",
+                        "WARNING",
+                        "INFO"
+                    ] %}
+                        <option
+                            value="{{ value }}"
+                            {% if filters.severity == value %}selected{% endif %}
+                        >
+                            {{ value|title }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="filter-field filter-field-type">
+                <label class="form-label" for="filter-type">
+                    Incident type
+                </label>
+
+                <div class="form-control-wrapper">
+                    <span class="form-control-icon" aria-hidden="true">
+                        âŒ•
+                    </span>
+
+                    <input
+                        class="form-control form-control-with-icon"
+                        id="filter-type"
+                        name="incident_type"
+                        value="{{ filters.incident_type }}"
+                        placeholder="Example: HIGH_CPU"
+                        autocomplete="off"
+                    >
+                </div>
+            </div>
+
+            <div class="filter-actions">
+                <button class="btn btn-primary" type="submit">
+                    <span aria-hidden="true">âŒ•</span>
+                    Apply filters
+                </button>
+
+                <a class="btn btn-outline-secondary" href="/incidents">
+                    Reset
+                </a>
+            </div>
+        </form>
+    </div>
+</section>
+
+
+<!-- Desktop and tablet incident table -->
+
+<section class="card incident-results-card">
+    <div class="card-header card-header-rich">
+        <div>
+            <span class="card-eyebrow">ACTIVE FINDINGS</span>
+            <strong>Incident records</strong>
+        </div>
+
+        <span class="results-counter">
+            {{ incidents|length }}
+            result{% if incidents|length != 1 %}s{% endif %}
+        </span>
+    </div>
+
+    <div class="card-body p-0">
+        {% if incidents %}
+
+            <div class="incident-table-view">
+                <div class="table-responsive">
+                    <table class="table modern-table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Incident</th>
+                                <th>Severity</th>
+                                <th>Type and description</th>
+                                <th>Status</th>
+                                <th>Occurrences</th>
+                                <th>First detected</th>
+                                <th>Last detected</th>
+                                <th>
+                                    <span class="visually-hidden">
+                                        Action
+                                    </span>
+                                </th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for incident in incidents %}
+                            <tr>
+                                <td>
+                                    <a
+                                        href="/incidents/{{ incident.id }}"
+                                        class="incident-identifier"
+                                    >
+                                        #{{ incident.id }}
+                                    </a>
+                                </td>
+
+                                <td>
+                                    {{ severity_badge(incident.severity) }}
+                                </td>
+
+                                <td>
+                                    <div class="incident-description-cell">
+                                        <strong>
+                                            {{ incident.incident_type }}
+                                        </strong>
+
+                                        <span>
+                                            {{ incident.description }}
+                                        </span>
+                                    </div>
+                                </td>
+
+                                <td>
+                                    {{ status_badge(incident.status) }}
+                                </td>
+
+                                <td>
+                                    <span class="occurrence-count">
+                                        {{ incident.occurrence_count }}
+                                    </span>
+                                </td>
+
+                                <td class="text-nowrap">
+                                    <span class="table-date">
+                                        {{ incident.first_detected_at }}
+                                    </span>
+                                </td>
+
+                                <td class="text-nowrap">
+                                    <span class="table-date">
+                                        {{ incident.last_detected_at }}
+                                    </span>
+                                </td>
+
+                                <td class="text-end">
+                                    <a
+                                        class="btn btn-sm btn-outline-secondary"
+                                        href="/incidents/{{ incident.id }}"
+                                    >
+                                        Open
+                                        <span aria-hidden="true">â†’</span>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+
+            <!-- Mobile incident cards -->
+
+            <div class="incident-mobile-list">
+                {% for incident in incidents %}
+                <article class="incident-mobile-card">
+                    <div class="incident-mobile-header">
+                        <div>
+                            <span class="incident-mobile-id">
+                                Incident #{{ incident.id }}
+                            </span>
+
+                            <strong>
+                                {{ incident.incident_type }}
+                            </strong>
+                        </div>
+
+                        {{ severity_badge(incident.severity) }}
+                    </div>
+
+                    <p class="incident-mobile-description">
+                        {{ incident.description }}
+                    </p>
+
+                    <div class="incident-mobile-status">
+                        {{ status_badge(incident.status) }}
+
+                        <span>
+                            {{ incident.occurrence_count }}
+                            occurrence{% if incident.occurrence_count != 1 %}s{% endif %}
+                        </span>
+                    </div>
+
+                    <dl class="incident-mobile-metadata">
+                        <div>
+                            <dt>First detected</dt>
+                            <dd>{{ incident.first_detected_at }}</dd>
+                        </div>
+
+                        <div>
+                            <dt>Last detected</dt>
+                            <dd>{{ incident.last_detected_at }}</dd>
+                        </div>
+                    </dl>
+
+                    <a
+                        class="btn btn-outline-secondary w-100"
+                        href="/incidents/{{ incident.id }}"
+                    >
+                        Open incident details
+                        <span aria-hidden="true">â†’</span>
+                    </a>
+                </article>
+                {% endfor %}
+            </div>
+
+        {% else %}
+
+            <div class="empty-state dashboard-empty-state incident-empty-state">
+                <span class="empty-state-icon">âœ“</span>
+
+                <strong>No incidents match these filters</strong>
+
+                <p>
+                    Clear the current filters to review all unresolved
+                    incidents, or wait for the next monitoring cycle.
+                </p>
+
+                <a class="btn btn-primary" href="/incidents">
+                    Clear all filters
+                </a>
+            </div>
+
+        {% endif %}
+    </div>
+</section>
+
 {% endblock %}
