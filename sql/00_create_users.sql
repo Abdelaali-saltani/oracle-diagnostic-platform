@@ -7,7 +7,7 @@
 --   sqlplus sys/<password>@//host:port/service as sysdba
 --   SQL> @sql/00_create_users.sql
 --
--- The script asks for the monitoring password interactively and does not
+-- The script asks for the monitoring password once interactively and does not
 -- store it.  Put the same password in ORACLE_PASSWORD in the platform .env.
 -- =====================================================================
 
@@ -16,6 +16,11 @@ SET ECHO OFF
 SET SERVEROUTPUT ON
 
 DEFINE monitor_user = DIAG_MONITOR
+
+-- Prompt once.  The && substitution stores the first value for the rest
+-- of this SQL*Plus session, avoiding a second or empty password prompt.
+UNDEFINE monitor_password
+ACCEPT monitor_password PROMPT 'Enter the DIAG_MONITOR password: '
 
 -- Create the account if it does not exist yet.
 DECLARE
@@ -28,12 +33,12 @@ BEGIN
 
     IF v_count = 0 THEN
         EXECUTE IMMEDIATE
-            'CREATE USER &monitor_user IDENTIFIED BY "&monitor_password" ' ||
+            'CREATE USER &monitor_user IDENTIFIED BY "&&monitor_password" ' ||
             'DEFAULT TABLESPACE USERS QUOTA 0 ON USERS ACCOUNT UNLOCK';
         DBMS_OUTPUT.PUT_LINE('Created user &monitor_user');
     ELSE
         EXECUTE IMMEDIATE
-            'ALTER USER &monitor_user IDENTIFIED BY "&monitor_password" ACCOUNT UNLOCK';
+            'ALTER USER &monitor_user IDENTIFIED BY "&&monitor_password" ACCOUNT UNLOCK';
         DBMS_OUTPUT.PUT_LINE('Updated password for existing user &monitor_user');
     END IF;
 END;
@@ -63,10 +68,8 @@ GRANT SELECT ON sys.dba_data_files              TO &monitor_user;
 GRANT SELECT ON sys.dba_temp_files              TO &monitor_user;
 GRANT SELECT ON sys.dba_tablespace_usage_metrics TO &monitor_user;
 
--- Make sure the account cannot change data even if it is later granted more
--- privileges by mistake.  (Oracle has no true read-only user, so monitoring
--- discipline plus network/firewall controls remain the real safeguards.)
-ALTER USER &monitor_user SET PROFILE DEFAULT;
+-- The account is restricted by its privileges: it has no write grants.
+ALTER USER &monitor_user PROFILE DEFAULT;
 
 PROMPT
 PROMPT Monitoring account ready. Verify it with:

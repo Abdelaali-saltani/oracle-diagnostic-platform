@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import pytest
 
 from backend import pipeline
+from scripts import run_collection_once
 
 
 @dataclass
@@ -280,3 +281,52 @@ def test_latest_metrics_and_reset(monkeypatch):
 
     pipeline.reset_latest()
     assert pipeline.latest_metrics() is None
+
+
+def test_collection_command_once_mode(monkeypatch, capsys):
+    class Result:
+        cycle_id = "test-cycle"
+        status = "SUCCESS"
+        duration_ms = 5
+        oracle_ok = True
+        metrics_ok = 1
+        metrics_failed = 0
+        metrics = {}
+        findings = []
+        outcomes = {}
+        error_message = None
+
+        def summary(self):
+            return {"status": self.status}
+
+    monkeypatch.setattr(run_collection_once, "run_cycle", lambda: Result())
+
+    assert run_collection_once.main(["--once", "--json"]) == 0
+    assert "test-cycle" not in capsys.readouterr().out
+
+
+def test_collection_command_continuous_mode(monkeypatch):
+    class FakeScheduler:
+        is_running = True
+
+        def start(self):
+            return True
+
+        def stop(self, timeout=15):
+            self.is_running = False
+            return True
+
+    fake = FakeScheduler()
+    monkeypatch.setattr(run_collection_once, "initialize_database", lambda: None)
+    monkeypatch.setattr(
+        run_collection_once,
+        "MonitoringScheduler",
+        lambda interval_s, enabled: fake,
+    )
+
+    def stop_loop(_seconds):
+        fake.is_running = False
+
+    monkeypatch.setattr(run_collection_once.time, "sleep", stop_loop)
+
+    assert run_collection_once.main(["--interval", "30"]) == 0

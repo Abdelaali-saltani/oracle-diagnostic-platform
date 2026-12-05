@@ -1,12 +1,15 @@
-"""Run one collect -> diagnose -> recommend cycle from the command line.
+"""Run Oracle diagnostic collection continuously or once.
 
-Nothing is persisted and no corrective action is ever executed.  This is a
-safe smoke test for the Person 1/Person 2 integration.
+The default mode runs the monitoring scheduler indefinitely.  It uses the
+MONITOR_INTERVAL_SECONDS setting and persists incidents in SQLite.  Use --once
+for a one-cycle smoke test that is not part of the continuous scheduler.
 
 Usage::
 
-    python scripts/run_collection_once.py            # human-readable summary
-    python scripts/run_collection_once.py --json     # full JSON payload
+    python scripts/run_collection_once.py
+    python scripts/run_collection_once.py --interval 30
+    python scripts/run_collection_once.py --once
+    python scripts/run_collection_once.py --once --json
 """
 
 from __future__ import annotations
@@ -14,13 +17,17 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from backend.database.sqlite_db import initialize_database  # noqa: E402
 from backend.pipeline import run_cycle  # noqa: E402
+from backend.scheduler import MonitoringScheduler  # noqa: E402
+from backend.settings import get_settings  # noqa: E402
 
 
 def _field(obj, name, default=None):
@@ -35,15 +42,7 @@ def _json_default(value):
     return str(value)
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run one diagnostic collection cycle")
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help="print the complete cycle result as JSON",
-    )
-    args = parser.parse_args(argv)
-
+def _run_once(args: argparse.Namespace) -> int:
     result = run_cycle()
 
     if args.json:
@@ -87,6 +86,63 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  note        : {result.error_message}")
 
     return 0 if result.status != "FAILED" else 1
+
+
+def _run_continuously(interval_s: int) -> int:
+    initialize_database()
+    scheduler = MonitoringScheduler(interval_s=interval_s, enabled=True)
+
+    if not scheduler.start():
+        print("Monitoring scheduler could not start.", file=sys.stderr)
+        return 1
+
+    print(f"Monitoring started. Collection interval: {interval_s} seconds.")
+    print("Press Ctrl+C to stop.")
+
+    try:
+        while scheduler.is_running:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("\nStopping monitoring...")
+    finally:
+        scheduler.stop(timeout=15)
+
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    settings = get_settings()
+    parser = argparse.ArgumentParser(
+        description="Run Oracle diagnostic collection continuously or once"
+    )
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="run exactly one cycle and exit",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="with --once, print the complete cycle result as JSON",
+    )
+    parser.add_argument(
+        "--interval",
+        type=int,
+        default=settings.monitor_interval_s,
+        help="continuous collection interval in seconds",
+    )
+    args = parser.parse_args(argv)
+
+    if args.interval < 1:
+        parser.error("--interval must be at least 1 second")
+
+    if args.once:
+        return _run_once(args)
+
+    if args.json:
+        parser.error("--json can only be used with --once")
+
+    return _run_continuously(args.interval)
 
 
 if __name__ == "__main__":
