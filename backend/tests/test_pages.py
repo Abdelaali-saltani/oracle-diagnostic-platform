@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend import pipeline
 from backend.incidents.incident_manager import IncidentManager
+from backend.models import CollectionResult, Metric, MetricStatus
 from backend.security import hash_password
 
 ADMIN = ("admin", "admin-pass")
@@ -208,3 +209,32 @@ def test_static_assets_are_served_locally(client):
     ):
         response = client.get(path)
         assert response.status_code == 200, path
+
+
+def test_overview_displays_latest_instance_cpu_sample(client):
+    collection = CollectionResult(cycle_id="cpu-test")
+    collection.add(
+        Metric(
+            name="cpu.instance_usage_pct",
+            value=[0.04, 0.07],
+            status=MetricStatus.OK,
+            unit="%",
+        )
+    )
+    collection.add(
+        Metric(
+            name="cpu.host_utilization_pct",
+            value=None,
+            status=MetricStatus.UNAVAILABLE,
+            unit="%",
+        )
+    )
+    pipeline.latest["collection"] = collection
+    pipeline.latest["result"] = {"status": "PARTIAL"}
+
+    response = client.get("/", auth=VIEWER)
+
+    assert response.status_code == 200
+    assert 'id="cpu-value"' in response.text
+    assert "0.07" in response.text
+    assert "cpu.instance_usage_pct" in response.text

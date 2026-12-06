@@ -202,9 +202,16 @@ def overview(
     metrics = (metrics_payload or {}).get("metrics") or {}
     latest_result = pipeline.latest.get("result")
 
-    cpu_name = next((key for key in metrics if "cpu" in key.lower()), None)
+    cpu_name = "cpu.instance_usage_pct" if "cpu.instance_usage_pct" in metrics else None
+    if cpu_name is None:
+        cpu_name = "cpu.host_utilization_pct" if "cpu.host_utilization_pct" in metrics else None
+    if cpu_name is None:
+        cpu_name = next((key for key in metrics if "cpu" in key.lower()), None)
+
     cpu_metric = metrics.get(cpu_name) if cpu_name else None
     cpu_value = _metric_scalar(_field(cpu_metric, "value"))
+    if isinstance(cpu_value, (int, float)):
+        cpu_value = round(float(cpu_value), 2)
     cpu_history = _cpu_history(cpu_metric)
 
     tablespaces = _tablespace_rows(metrics)

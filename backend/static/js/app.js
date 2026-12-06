@@ -1169,7 +1169,7 @@
             cpuValue.textContent =
                 Number.isInteger(numericValue)
                     ? String(numericValue)
-                    : numericValue.toFixed(1);
+                    : numericValue.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 
             cpuValue.dataset.hasValue =
                 "true";
@@ -1251,15 +1251,14 @@
                             : {};
 
                     const cpuKey =
-                        Object.keys(metrics)
-                            .find(
-                                function (key) {
-                                    return key
-                                        .toLowerCase()
-                                        .indexOf(
-                                            "cpu"
-                                        ) !== -1;
-                                }
+                        Object.prototype.hasOwnProperty.call(metrics, "cpu.instance_usage_pct")
+                            ? "cpu.instance_usage_pct"
+                            : (
+                                Object.prototype.hasOwnProperty.call(metrics, "cpu.host_utilization_pct")
+                                    ? "cpu.host_utilization_pct"
+                                    : Object.keys(metrics).find(function (key) {
+                                        return key.toLowerCase().indexOf("cpu") !== -1;
+                                    })
                             );
 
                     const entry =
@@ -1267,14 +1266,28 @@
                             ? metrics[cpuKey]
                             : null;
 
-                    const rawValue =
+                    let rawValue =
                         entry
                             ? entry.value
                             : null;
 
-                    updateCpuDisplay(
-                        rawValue
-                    );
+                    if (Array.isArray(rawValue)) {
+                        rawValue = rawValue.length
+                            ? rawValue[rawValue.length - 1]
+                            : null;
+
+                        if (
+                            rawValue &&
+                            typeof rawValue === "object"
+                        ) {
+                            rawValue =
+                                rawValue.value !== undefined
+                                    ? rawValue.value
+                                    : rawValue.used_pct;
+                        }
+                    }
+
+                    updateCpuDisplay(rawValue);
                 } catch (error) {
                     lastUpdated.textContent =
                         "Refresh failed";
