@@ -374,7 +374,7 @@
                                             <div class="usage-progress-track">
                                                 <span
                                                     class="usage-progress-value"
-                                                    style="width: {{ [item.value, 100]|min }}%"
+                                                    data-progress="{{ item.value }}"
                                                 ></span>
                                             </div>
 
@@ -575,7 +575,7 @@
                 {% if is_admin %}
                 <button type="button" class="btn btn-primary" data-collect>
                     <span aria-hidden="true">↻</span>
-                    Run monitoring cycle now cycle
+                    Run monitoring cycle now
                 </button>
                 {% endif %}
             </div>

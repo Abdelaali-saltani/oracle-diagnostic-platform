@@ -1383,6 +1383,25 @@
 
     /*
      * ------------------------------------------------------
+     * Tablespace progress bars
+     * ------------------------------------------------------
+     */
+
+    function setupUsageProgress() {
+        document.querySelectorAll(".usage-progress-value[data-progress]")
+            .forEach(function (bar) {
+                const rawValue = Number(bar.dataset.progress);
+                const percentage = Number.isFinite(rawValue)
+                    ? Math.min(100, Math.max(0, rawValue))
+                    : 0;
+
+                bar.style.width = percentage + "%";
+            });
+    }
+
+
+    /*
+     * ------------------------------------------------------
      * Initialize application
      * ------------------------------------------------------
      */
@@ -1397,6 +1416,7 @@
             setupCollectButtons();
             setupCharts();
             setupMetricRefresh();
+            setupUsageProgress();
             setupFilterForm();
         }
     );
