@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Literal, Mapping
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from backend import pipeline
@@ -353,6 +354,48 @@ def history(
             ),
         },
     )
+
+
+@router.get("/login")
+def login(request: Request):
+    if getattr(request, "session", None) and request.session.get("username"):
+        return RedirectResponse(url="/", status_code=303)
+    return templates.TemplateResponse(
+        request=request,
+        name="login.html",
+        context={"request": request, "error": None},
+    )
+
+
+@router.post("/login")
+async def login_submit(request: Request):
+    form = await request.form()
+    username = str(form.get("username") or "")
+    password = str(form.get("password") or "")
+
+    from backend.security import authenticate
+
+    user = authenticate(username, password)
+    if user is None:
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={"request": request, "error": "Invalid username or password."},
+            status_code=401,
+        )
+
+    request.session.clear()
+    request.session["username"] = user.username
+    request.session["role"] = user.role
+    return RedirectResponse(url="/", status_code=303)
+
+
+@router.get("/logout")
+def logout(request: Request):
+    request.session.clear()
+    response = RedirectResponse(url="/login", status_code=303)
+    response.delete_cookie("ods_logout")
+    return response
 
 
 @router.get("/approvals")

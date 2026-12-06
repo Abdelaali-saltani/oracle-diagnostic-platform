@@ -63,15 +63,22 @@ def client(temp_db, monkeypatch):
     from backend.main import app
 
     with TestClient(app, raise_server_exceptions=False) as test_client:
+        test_client.post(
+            "/login",
+            data={"username": "viewer", "password": "viewer-pass"},
+            follow_redirects=False,
+        )
         yield test_client
 
     pipeline.reset_latest()
 
 
 def test_every_page_requires_authentication(client):
+    client.get("/logout", follow_redirects=False)
     for path in ("/", "/incidents", "/history", "/approvals"):
-        response = client.get(path)
-        assert response.status_code == 401, path
+        response = client.get(path, follow_redirects=False)
+        assert response.status_code == 303, path
+        assert response.headers["location"] == "/login", path
 
 
 def test_overview_renders_for_viewer(client):
@@ -87,8 +94,10 @@ def test_overview_renders_for_viewer(client):
 
 
 def test_overview_admin_sees_collect_button(client):
-    admin_page = client.get("/", auth=ADMIN)
-    viewer_page = client.get("/", auth=VIEWER)
+    client.post("/login", data={"username": "admin", "password": "admin-pass"}, follow_redirects=False)
+    admin_page = client.get("/")
+    client.post("/login", data={"username": "viewer", "password": "viewer-pass"}, follow_redirects=False)
+    viewer_page = client.get("/")
 
     assert "Run monitoring cycle now" in admin_page.text
     assert "Run monitoring cycle now" not in viewer_page.text
@@ -128,7 +137,8 @@ def test_detail_page_hides_admin_controls_from_viewer(client):
 
 def test_detail_page_shows_admin_controls_to_admin(client):
     incident_id = _seed()
-    response = client.get(f"/incidents/{incident_id}", auth=ADMIN)
+    client.post("/login", data={"username": "admin", "password": "admin-pass"}, follow_redirects=False)
+    response = client.get(f"/incidents/{incident_id}")
 
     assert response.status_code == 200
     assert "Administrator actions" in response.text
@@ -192,7 +202,9 @@ def test_approvals_page_role_controls(client):
     assert "Pending recommendations" in viewer_page.text
     assert 'data-decision="approve"' not in viewer_page.text
 
-    admin_page = client.get("/approvals", auth=ADMIN)
+    client.post("/login", data={"username": "admin", "password": "admin-pass"}, follow_redirects=False)
+    admin_page = client.get("/approvals")
+
     assert admin_page.status_code == 200
     assert 'data-decision="approve"' in admin_page.text
     assert 'data-decision="reject"' in admin_page.text

@@ -7,3 +7,4 @@ python-dotenv
 oracledb
 pytest
 httpx
+itsdangerous

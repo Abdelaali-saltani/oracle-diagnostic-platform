@@ -251,7 +251,7 @@ def has_role(user: AuthenticatedUser | None, required: str) -> bool:
     return user.role == required
 
 # ----------------------------------------------------------------------
-# FastAPI dependencies (HTTP Basic for the local demonstration)
+# FastAPI dependencies (session login for pages; HTTP Basic compatibility for APIs)
 # ----------------------------------------------------------------------
 _basic_auth = HTTPBasic(auto_error=False)
 
@@ -265,15 +265,32 @@ def _authentication_error(detail: str = "Invalid authentication credentials") ->
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPBasicCredentials | None = Depends(_basic_auth),
 ) -> AuthenticatedUser:
-    """Return the authenticated principal or raise HTTP 401."""
-    if credentials is None:
-        raise _authentication_error("Authentication required")
-    user = authenticate(credentials.username, credentials.password)
-    if user is None:
-        raise _authentication_error()
-    return user
+    """Return the session principal for pages or validate HTTP Basic for APIs."""
+    if request.url.path.startswith("/api/"):
+        if credentials is not None:
+            user = authenticate(credentials.username, credentials.password)
+            if user is not None:
+                return user
+        raise _authentication_error(
+            "Authentication required" if credentials is None else "Invalid authentication credentials"
+        )
+
+    session = getattr(request, "session", None)
+    if session:
+        username = session.get("username")
+        role = session.get("role")
+        user = get_configured_user(username)
+        if user is not None and user.role == role:
+            return user
+
+    raise HTTPException(
+        status_code=http_status.HTTP_303_SEE_OTHER,
+        detail="Login required",
+        headers={"Location": "/login"},
+    )
 
 
 def require_viewer(

@@ -12,6 +12,9 @@
 
     <link rel="stylesheet"
           href="{{ url_for('static', path='css/app.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', path='css/logout.css') }}">
 </head>
 
 <body data-page="{{ active_page|default('') }}">
@@ -81,16 +84,26 @@
         </div>
 
         <div class="sidebar-footer">
-            <span class="user-avatar">
-                {{ user.username[0]|upper }}
-            </span>
+            <div class="sidebar-profile">
+                <span class="user-avatar">
+                    {{ user.username[0]|upper }}
+                </span>
 
-            <div class="user-details">
-                <strong>{{ user.username }}</strong>
-                <span>{{ user.role|replace('_', ' ')|title }}</span>
+                <div class="user-details">
+                    <strong>{{ user.username }}</strong>
+                    <span>{{ user.role|replace('_', ' ')|title }}</span>
+                </div>
+
+                <span class="role-badge">{{ user.role }}</span>
             </div>
 
-            <span class="role-badge">{{ user.role }}</span>
+            <a href="/logout" class="sidebar-logout" aria-label="Log out">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v9"></path>
+                    <path d="M5.64 5.64a9 9 0 1 0 12.72 0"></path>
+                </svg>
+                <span>Sign out</span>
+            </a>
         </div>
     </aside>
 

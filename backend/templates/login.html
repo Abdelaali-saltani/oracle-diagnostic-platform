@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#b91c1c">
+    <title>Sign in | Oracle Diagnostic Platform</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='vendor/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+</head>
+<body>
+<main class="app-content d-flex align-items-center justify-content-center min-vh-100">
+    <div class="card" style="width: 100%; max-width: 440px;">
+        <div class="card-body p-5">
+            <div class="text-center mb-4">
+                <span class="brand-mark mx-auto d-flex">OD</span>
+                <h1 class="h4 mt-3 mb-1">Oracle Diagnostic Platform</h1>
+                <p class="text-muted mb-0">Sign in to continue</p>
+            </div>
+
+            {% if error %}
+            <div class="alert alert-danger" role="alert">{{ error }}</div>
+            {% endif %}
+
+            <form method="post" action="/login">
+                <div class="mb-3">
+                    <label class="form-label" for="username">Username</label>
+                    <input class="form-control" id="username" name="username" autocomplete="username" required autofocus>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label" for="password">Password</label>
+                    <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+                </div>
+                <button class="btn btn-primary w-100" type="submit">Sign in</button>
+            </form>
+        </div>
+    </div>
+</main>
+</body>
+</html>

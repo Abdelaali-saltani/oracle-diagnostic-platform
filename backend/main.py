@@ -25,6 +25,7 @@ if str(_REPO_ROOT) not in sys.path:
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
 
 from backend.api import (
     approvals_router,
@@ -183,3 +184,13 @@ async def _unhandled_error(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(
         status_code=500, content={"detail": "Internal server error"}
     )
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=get_settings().admin_password_hash
+    or "oracle-diagnostic-platform-session-development-key",
+    session_cookie="ods_session",
+    max_age=8 * 60 * 60,
+    same_site="lax",
+    https_only=False,
+)
