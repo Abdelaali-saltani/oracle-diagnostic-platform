@@ -1326,6 +1326,50 @@
 
     /*
      * ------------------------------------------------------
+     * Icon and punctuation normalization
+     * ------------------------------------------------------
+     */
+
+    function normalizeRenderedGlyphs() {
+        const replacements = {
+            "â†”": "↔",
+            "â†": "←",
+            "â†’": "→",
+            "â†—": "↗",
+            "â†»": "↻",
+            "â’": "→",
+            "âœ“": "✓",
+            "âŒ•": "⌕",
+            "â—‰": "◉",
+            "â—·": "◷",
+            "â–³": "△",
+            "â–¥": "▥",
+            "Ã—": "×",
+            "70â€“90%": "70–90%"
+        };
+
+        const walker = document.createTreeWalker(
+            document.body,
+            NodeFilter.SHOW_TEXT
+        );
+
+        let node = walker.nextNode();
+
+        while (node) {
+            let text = node.nodeValue;
+
+            Object.keys(replacements).forEach(function (encoded) {
+                text = text.split(encoded).join(replacements[encoded]);
+            });
+
+            node.nodeValue = text;
+            node = walker.nextNode();
+        }
+    }
+
+
+    /*
+     * ------------------------------------------------------
      * Initialize application
      * ------------------------------------------------------
      */
@@ -1333,6 +1377,7 @@
     document.addEventListener(
         "DOMContentLoaded",
         function () {
+            normalizeRenderedGlyphs();
             setupResponsiveSidebar();
             setupIncidentActions();
             setupApprovals();
