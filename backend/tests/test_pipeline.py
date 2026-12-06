@@ -330,3 +330,21 @@ def test_collection_command_continuous_mode(monkeypatch):
     monkeypatch.setattr(run_collection_once.time, "sleep", stop_loop)
 
     assert run_collection_once.main(["--interval", "30"]) == 0
+
+
+def test_optional_unavailable_host_cpu_does_not_degrade_cycle(monkeypatch):
+    metrics = {
+        "cpu.instance_usage_pct": Metric("cpu", 91.0, "OK"),
+        "cpu.host_utilization_pct": Metric("host_cpu", None, "UNAVAILABLE"),
+    }
+    install_upstream(
+        monkeypatch,
+        collect_all=lambda: Collection(metrics=metrics),
+        run=lambda metrics, cfg: Report(results=[], outcomes={}),
+    )
+
+    result = pipeline.run_cycle()
+
+    assert result.status == "SUCCESS"
+    assert result.metrics_ok == 1
+    assert result.metrics_failed == 0

@@ -122,10 +122,13 @@ def _metric_summary(metrics: Mapping[str, Any]) -> tuple[str, int, int]:
 
     ok = 0
     failed = 0
-    for metric in metrics.values():
+    optional_unavailable = "cpu.host_utilization_pct"
+    for metric_name, metric in metrics.items():
         status = _metric_status(metric)
         if status in {"OK", "SUCCESS"}:
             ok += 1
+        elif status == "UNAVAILABLE" and str(metric_name) == optional_unavailable:
+            continue
         else:
             failed += 1
 
