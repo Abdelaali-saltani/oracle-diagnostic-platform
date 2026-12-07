@@ -774,9 +774,20 @@
                     labels:
                         validHistory.map(
                             function (_, index) {
-                                return String(
-                                    index + 1
-                                );
+                                const timestamp =
+                                    Array.isArray(data.cpu_history_labels)
+                                        ? data.cpu_history_labels[index]
+                                        : null;
+                                if (timestamp) {
+                                    const date = new Date(timestamp);
+                                    if (!Number.isNaN(date.getTime())) {
+                                        return date.toLocaleTimeString([], {
+                                            hour: "2-digit",
+                                            minute: "2-digit"
+                                        });
+                                    }
+                                }
+                                return "Sample " + String(index + 1);
                             }
                         ),
 
@@ -811,6 +822,26 @@
                             pointHoverBorderWidth: 2,
 
                             spanGaps: true
+                        },
+                        {
+                            label: "Warning threshold (80%)",
+                            data: validHistory.map(function () { return 80; }),
+                            borderColor: "#d97706",
+                            backgroundColor: "transparent",
+                            borderWidth: 1.5,
+                            borderDash: [7, 5],
+                            pointRadius: 0,
+                            tension: 0
+                        },
+                        {
+                            label: "Critical threshold (90%)",
+                            data: validHistory.map(function () { return 90; }),
+                            borderColor: "#dc2626",
+                            backgroundColor: "transparent",
+                            borderWidth: 1.5,
+                            borderDash: [3, 5],
+                            pointRadius: 0,
+                            tension: 0
                         }
                     ]
                 },
@@ -953,7 +984,7 @@
                         return "#dc2626";
                     }
 
-                    if (row.value >= 75) {
+                    if (row.value >= 80) {
                         return "#d97706";
                     }
 
@@ -1123,15 +1154,17 @@
      */
 
     function setupCharts() {
-        if (
-            typeof window.Chart === "undefined"
-        ) {
-            return;
-        }
-
         const data = readOverviewData();
 
         if (!data) {
+            return;
+        }
+
+        updateNextCycleCountdown(data);
+
+        if (
+            typeof window.Chart === "undefined"
+        ) {
             return;
         }
 
@@ -1357,8 +1390,7 @@
             "â—·": "◷",
             "â–³": "△",
             "â–¥": "▥",
-            "Ã—": "×",
-            "70â€“90%": "70–90%"
+            "Ã—": "×"
         };
 
         const walker = document.createTreeWalker(
@@ -1420,4 +1452,45 @@
             setupFilterForm();
         }
     );
+
+    /*
+     * ------------------------------------------------------
+     * Next monitoring cycle countdown
+     * ------------------------------------------------------
+     */
+
+    function updateNextCycleCountdown(data) {
+        const countdown = document.getElementById("next-cycle-countdown");
+        const detail = document.getElementById("next-cycle-detail");
+        if (!countdown) {
+            return;
+        }
+
+        const scheduler = data && data.scheduler;
+        if (!scheduler || !scheduler.enabled || !scheduler.thread_alive) {
+            countdown.textContent = "Stopped";
+            if (detail) {
+                detail.textContent = "Scheduler is not running";
+            }
+            return;
+        }
+
+        const interval = Number(scheduler.interval_s) || 0;
+        const lastStart = scheduler.last_started_at;
+        const base = lastStart ? new Date(lastStart) : new Date();
+        const update = function () {
+            const elapsed = interval
+                ? Math.max(0, Math.floor((Date.now() - base.getTime()) / 1000))
+                : 0;
+            const remaining = interval ? Math.max(0, interval - elapsed) : 0;
+            countdown.textContent = remaining > 0
+                ? remaining + " seconds"
+                : "Cycle due now";
+            if (detail) {
+                detail.textContent = "Every " + interval + " seconds";
+            }
+        };
+        update();
+        window.setInterval(update, 1000);
+    }
 })();

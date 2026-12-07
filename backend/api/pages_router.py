@@ -8,7 +8,9 @@ values.
 
 from __future__ import annotations
 
+import csv
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, Mapping
 
@@ -18,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 
 from backend import pipeline
 from backend.approvals.approval_manager import list_decisions, list_pending_approvals
-from backend.database.sqlite_db import fetch_one
+from backend.database.sqlite_db import fetch_all, fetch_one
 from backend.incidents.incident_manager import IncidentManager, NotFound
 from backend.security import AuthenticatedUser, require_viewer
 
@@ -190,6 +192,85 @@ def _tablespace_rows(metrics: Mapping[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _cpu_history_labels(metric: Any) -> list[str]:
+    """Return timestamps for CPU samples when the collector provides them."""
+    metadata = _field(metric, "metadata", {}) or {}
+    samples = metadata.get("samples") if isinstance(metadata, Mapping) else None
+    if not isinstance(samples, list):
+        return []
+
+    labels: list[str] = []
+    for sample in samples:
+        if isinstance(sample, Mapping):
+            labels.append(str(sample.get("collected_at") or sample.get("timestamp") or ""))
+        else:
+            labels.append("")
+    return labels
+
+
+def _mean_time_to_detect() -> float | None:
+    """Calculate MTTD from a real labelled test_log.csv, when it exists."""
+    path = BASE_DIR.parent / "docs" / "test_reports" / "test_log.csv"
+    if not path.exists():
+        return None
+
+    delays: list[float] = []
+    try:
+        with path.open(newline="", encoding="utf-8") as handle:
+            for row in csv.DictReader(handle):
+                injected = str(row.get("injected") or "").strip()
+                start = str(row.get("injection_start_utc") or "").strip()
+                detected = str(row.get("first_detection_utc") or "").strip()
+                if injected and start and detected:
+                    delay = (datetime.fromisoformat(detected) - datetime.fromisoformat(start)).total_seconds()
+                    if delay >= 0:
+                        delays.append(delay)
+    except (OSError, ValueError, TypeError):
+        return None
+    return round(sum(delays) / len(delays), 1) if delays else None
+
+
+def _rule_cards(outcomes: Mapping[str, Any], open_incidents: list[dict[str, Any]], last_evaluation: str | None) -> list[dict[str, Any]]:
+    definitions = (
+        ("R1", "HIGH_CPU", "High CPU"),
+        ("R2", "TABLESPACE_NEAR_CAPACITY", "Tablespace capacity"),
+        ("R3", "INVALID_OBJECTS", "Invalid objects"),
+        ("R4", "BLOCKING_SESSIONS", "Blocking sessions"),
+        ("R5", "LONG_RUNNING_QUERY", "Long-running query"),
+    )
+
+    cards: list[dict[str, Any]] = []
+    for rule_id, incident_type, label in definitions:
+        outcome = outcomes.get(incident_type)
+        state = _field(outcome, "state", "UNAVAILABLE")
+        state = getattr(state, "value", state)
+        state = str(state or "UNAVAILABLE").upper()
+
+        matching = [row for row in open_incidents if str(row.get("incident_type") or "").upper() == incident_type]
+        open_count = len(matching)
+        if state in {"FAILED"}:
+            display_state = "Failed"
+        elif state in {"UNAVAILABLE"}:
+            display_state = "Skipped"
+        elif open_count:
+            severities = {str(row.get("severity") or "").upper() for row in matching}
+            display_state = "Critical" if "CRITICAL" in severities else "Warning"
+        else:
+            display_state = "OK"
+
+        cards.append(
+            {
+                "rule_id": rule_id,
+                "incident_type": incident_type,
+                "label": label,
+                "state": display_state,
+                "open_count": open_count,
+                "last_evaluation": last_evaluation,
+            }
+        )
+    return cards
+
+
 @router.get("/")
 def overview(
     request: Request,
@@ -217,16 +298,44 @@ def overview(
 
     tablespaces = _tablespace_rows(metrics)
 
-    open_count = _count(
-        "SELECT COUNT(*) AS value FROM incidents WHERE status <> 'RESOLVED'"
+    open_incidents = manager.list_incidents(limit=200, include_resolved=False)
+    open_count = len(open_incidents)
+    critical_count = sum(1 for item in open_incidents if str(item.get("severity") or "").upper() == "CRITICAL")
+    warning_count = sum(1 for item in open_incidents if str(item.get("severity") or "").upper() == "WARNING")
+    resolved_count = _count("SELECT COUNT(*) AS value FROM incidents WHERE status = 'RESOLVED'")
+
+    outcomes_payload = pipeline.latest.get("outcomes") or {}
+    outcomes = dict(outcomes_payload) if isinstance(outcomes_payload, Mapping) else {}
+    last_evaluation = None
+    if isinstance(scheduler_status, Mapping):
+        last_evaluation = scheduler_status.get("last_started_at")
+    if not last_evaluation and isinstance(last_run, Mapping):
+        last_evaluation = last_run.get("started_at")
+
+    rule_cards = _rule_cards(outcomes, open_incidents, last_evaluation)
+
+    category_rows = fetch_all(
+        "SELECT incident_type, COUNT(*) AS value FROM incidents "
+        "WHERE status <> 'RESOLVED' GROUP BY incident_type ORDER BY value DESC, incident_type"
     )
-    critical_count = _count(
-        "SELECT COUNT(*) AS value FROM incidents "
-        "WHERE status <> 'RESOLVED' AND severity = 'CRITICAL'"
+    category_counts = [
+        {"incident_type": row["incident_type"], "count": int(row["value"])}
+        for row in (category_rows or [])
+    ]
+
+    oldest_unresolved = fetch_one(
+        "SELECT id, incident_type, severity, first_detected_at FROM incidents "
+        "WHERE status <> 'RESOLVED' ORDER BY first_detected_at ASC, id ASC LIMIT 1"
     )
-    resolved_count = _count(
-        "SELECT COUNT(*) AS value FROM incidents WHERE status = 'RESOLVED'"
-    )
+
+    pending_count = _count("SELECT COUNT(*) AS value FROM recommendations WHERE status = 'PENDING'")
+    false_positive_count = _count("SELECT COUNT(*) AS value FROM incidents WHERE false_positive = 1")
+    recent_decisions = list_decisions(limit=5)
+
+    metrics_ok = int(_field(latest_result, "metrics_ok", 0) or 0)
+    metrics_failed = int(_field(latest_result, "metrics_failed", 0) or 0)
+
+    cpu_history_labels = _cpu_history_labels(cpu_metric)
 
     if metrics:
         oracle_state = (
@@ -237,12 +346,16 @@ def overview(
     else:
         oracle_state = "unavailable"
 
+    mttd_seconds = _mean_time_to_detect()
+
     overview_data = {
         "available": bool(metrics),
         "refresh_ms": 15000,
         "cpu_history": cpu_history,
+        "cpu_history_labels": cpu_history_labels,
         "tablespace_labels": [row["name"] for row in tablespaces],
         "tablespace_values": [row["value"] for row in tablespaces],
+        "scheduler": scheduler_status,
     }
 
     return _render(
@@ -260,8 +373,18 @@ def overview(
             "cpu_status": _field(cpu_metric, "status", "UNAVAILABLE"),
             "tablespaces": tablespaces,
             "open_count": open_count,
+            "warning_count": warning_count,
             "critical_count": critical_count,
             "resolved_count": resolved_count,
+            "pending_count": pending_count,
+            "false_positive_count": false_positive_count,
+            "metrics_ok": metrics_ok,
+            "metrics_failed": metrics_failed,
+            "mttd_seconds": mttd_seconds,
+            "rule_cards": rule_cards,
+            "category_counts": category_counts,
+            "oldest_unresolved": oldest_unresolved,
+            "recent_decisions": recent_decisions,
             "recent_incidents": manager.list_incidents(limit=10, include_resolved=True),
             "overview_data": overview_data,
         },

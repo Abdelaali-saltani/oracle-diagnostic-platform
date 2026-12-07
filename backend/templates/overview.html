@@ -257,6 +257,65 @@
 </section>
 
 
+<!-- Operational indicators -->
+<section class="overview-operational-grid">
+    <article class="overview-mini-card">
+        <div class="overview-mini-card-head">
+            <span class="overview-mini-label">Next monitoring cycle</span>
+        </div>
+        <strong class="overview-mini-value" id="next-cycle-countdown">N/A</strong>
+        <span class="overview-mini-detail" id="next-cycle-detail">
+            {% if scheduler_status %}Every {{ scheduler_status.interval_s }} seconds{% else %}Scheduler unavailable{% endif %}
+        </span>
+    </article>
+
+    <article class="overview-mini-card">
+        <div class="overview-mini-card-head">
+            <span class="overview-mini-label">Metrics health</span>
+        </div>
+        <strong class="overview-mini-value">{{ metrics_ok }} usable</strong>
+        <span class="overview-mini-detail">{{ metrics_failed }} unavailable or failed</span>
+    </article>
+
+    <article class="overview-mini-card">
+        <div class="overview-mini-card-head">
+            <span class="overview-mini-label">Approval queue</span>
+        </div>
+        <strong class="overview-mini-value">{{ pending_count }}</strong>
+        <span class="overview-mini-detail">
+            <a href="/approvals">{{ pending_count }} recommendation{% if pending_count != 1 %}s{% endif %} pending review</a>
+        </span>
+    </article>
+
+    <article class="overview-mini-card">
+        <div class="overview-mini-card-head">
+            <span class="overview-mini-label">Detection quality</span>
+        </div>
+        <strong class="overview-mini-value">
+            {% if mttd_seconds is not none %}{{ mttd_seconds }} s{% else %}N/A{% endif %}
+        </strong>
+        <span class="overview-mini-detail">Mean time to detect · {{ false_positive_count }} false positive{% if false_positive_count != 1 %}s{% endif %}</span>
+    </article>
+</section>
+
+<!-- Five diagnostic rule states -->
+<section class="overview-rule-grid" aria-label="Diagnostic rule states">
+    {% for rule in rule_cards %}
+    <a class="rule-state-card" href="/incidents?incident_type={{ rule.incident_type }}">
+        <div class="rule-card-head">
+            <span class="rule-card-id">{{ rule.rule_id }}</span>
+            <span class="rule-state rule-state-{{ rule.state|lower }}">{{ rule.state }}</span>
+        </div>
+        <div class="rule-card-title">{{ rule.label }}</div>
+        <div class="rule-card-meta">
+            <span>{{ rule.open_count }} open</span>
+            <span>{% if rule.last_evaluation %}Last: {{ rule.last_evaluation }}{% else %}Not evaluated{% endif %}</span>
+        </div>
+    </a>
+    {% endfor %}
+</section>
+
+
 <!-- CPU and tablespace summary -->
 
 <section class="overview-primary-grid">
@@ -304,19 +363,20 @@
             <div class="cpu-thresholds">
                 <span>
                     <i class="threshold-dot threshold-normal"></i>
-                    Normal &lt; 70%
+                    Normal &lt; 80%
                 </span>
 
                 <span>
                     <i class="threshold-dot threshold-warning"></i>
-                    Warning 70–90%
+                    Warning 80–89.9%
                 </span>
 
                 <span>
                     <i class="threshold-dot threshold-critical"></i>
-                    Critical &gt; 90%
+                    Critical 90%+
                 </span>
             </div>
+            <a class="metric-card-link" href="/incidents?incident_type=HIGH_CPU">View HIGH_CPU incidents →</a>
         </div>
     </article>
 
@@ -328,10 +388,9 @@
                 <strong>Tablespace utilization</strong>
             </div>
 
-            <span class="card-header-note">
-                {{ tablespaces|length }}
-                metric{% if tablespaces|length != 1 %}s{% endif %}
-            </span>
+            <a class="card-header-note" href="/incidents?incident_type=TABLESPACE_NEAR_CAPACITY">
+                {{ tablespaces|length }} metric{% if tablespaces|length != 1 %}s{% endif %} · View incidents
+            </a>
         </div>
 
         <div class="card-body p-0">
@@ -583,6 +642,77 @@
     </div>
 </section>
 
+
+<!-- Incident prioritization -->
+<section class="overview-priority-grid">
+    <article class="priority-card">
+        <div class="priority-card-header">
+            <div>
+                <span class="priority-card-eyebrow">PRIORITY</span>
+                <strong>Incident distribution</strong>
+            </div>
+            <span class="card-header-note priority-card-summary">
+                <span class="priority-summary-item">
+                    <i class="priority-summary-dot priority-summary-dot-warning"></i>
+                    {{ warning_count }} warning
+                </span>
+                <span class="priority-summary-item">
+                    <i class="priority-summary-dot priority-summary-dot-critical"></i>
+                    {{ critical_count }} critical
+                </span>
+            </span>
+        </div>
+
+        <ul class="category-list">
+            {% if category_counts %}
+                {% for category in category_counts %}
+                <li>
+                    <a class="category-name" href="/incidents?incident_type={{ category.incident_type }}">{{ category.incident_type }}</a>
+                    <span class="category-count">{{ category.count }}</span>
+                </li>
+                {% endfor %}
+            {% else %}
+                <li><span>No unresolved incidents</span></li>
+            {% endif %}
+        </ul>
+
+        {% if oldest_unresolved %}
+        <a class="oldest-unresolved" href="/incidents/{{ oldest_unresolved.id }}">
+            <span class="oldest-unresolved-label">Oldest unresolved incident</span>
+            <strong>#{{ oldest_unresolved.id }} · {{ oldest_unresolved.incident_type }}</strong>
+            <span class="oldest-unresolved-time">
+                {{ oldest_unresolved.severity }} · First detected {{ oldest_unresolved.first_detected_at }}
+            </span>
+        </a>
+        {% endif %}
+    </article>
+
+    <article class="priority-card">
+        <div class="priority-card-header">
+            <div>
+                <span class="priority-card-eyebrow">HUMAN CONTROL</span>
+                <strong>Recent approval decisions</strong>
+            </div>
+            <a class="card-header-note" href="/approvals">View approvals</a>
+        </div>
+
+        <ul class="decision-list">
+            {% if recent_decisions %}
+                {% for decision in recent_decisions %}
+                <li>
+                    <span>
+                        <strong>{{ decision.decision }}</strong>
+                        · {{ decision.incident_type }}
+                    </span>
+                    <span>{{ decision.decided_by }}</span>
+                </li>
+                {% endfor %}
+            {% else %}
+                <li><span>No approval decisions recorded</span></li>
+            {% endif %}
+        </ul>
+    </article>
+</section>
 
 <script id="overview-data" type="application/json">
     {{ overview_data|tojson }}
