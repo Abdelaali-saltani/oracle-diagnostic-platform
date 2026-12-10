@@ -107,6 +107,16 @@ def _extract(value: Any, metric: Any) -> tuple[list[float], list[Any]]:
     return values, timestamps
 
 
+def _process_cpu_samples(metrics: Any) -> tuple[list[float], list[Any], Any]:
+    if not isinstance(metrics, Mapping):
+        return [], [], None
+    metric = _ok_metric(metrics, "cpu.oracle_process_usage_pct")
+    if metric is None:
+        return [], [], None
+    values, timestamps = _extract(metric_value(metric), metric)
+    return values, timestamps, metric
+
+
 class HighCpuRule(BaseRule):
     rule_id = "R1"
     incident_type = "HIGH_CPU"
@@ -124,9 +134,14 @@ class HighCpuRule(BaseRule):
     def evaluate(
         self, metrics: Mapping[str, Any], settings: Any = None
     ) -> RuleEvaluation:
-        token = _SUPPORTING_METRICS.set(metrics if isinstance(metrics, Mapping) else {})
+        source_metrics = dict(metrics) if isinstance(metrics, Mapping) else {}
+        process_metric = source_metrics.get("cpu.oracle_process_usage_pct")
+        if process_metric is not None and metric_status(process_metric) is MetricStatus.OK:
+            source_metrics["cpu.instance_usage_pct"] = process_metric
+
+        token = _SUPPORTING_METRICS.set(source_metrics)
         try:
-            return super().evaluate(metrics, settings)
+            return super().evaluate(source_metrics, settings)
         finally:
             _SUPPORTING_METRICS.reset(token)
 
@@ -138,9 +153,36 @@ class HighCpuRule(BaseRule):
     ) -> ValueEvaluation:
         metrics = _SUPPORTING_METRICS.get()
         samples, timestamps = _extract(value, metric)
+        process_samples, process_timestamps, process_metric = _process_cpu_samples(metrics)
+        process_selected = False
+        metric_metadata = (
+            metric.get("metadata")
+            if isinstance(metric, Mapping)
+            else getattr(metric, "metadata", None)
+        )
+        if (
+            isinstance(metric_metadata, Mapping)
+            and metric_metadata.get("source") == "Windows process counters"
+        ):
+            process_selected = True
+
         required = max(1, int(setting(settings, "cpu_sustained_samples", 3)))
         warn = float(setting(settings, "cpu_warn_pct", 80.0))
         crit = float(setting(settings, "cpu_crit_pct", 90.0))
+
+        if len(samples) < required:
+            samples = process_samples
+            timestamps = process_timestamps
+            process_selected = bool(process_samples)
+        elif len(samples) >= required:
+            instance_recent = samples[-required:]
+            instance_trigger = all(sample >= warn for sample in instance_recent)
+            if not instance_trigger and len(process_samples) >= required:
+                process_recent = process_samples[-required:]
+                if all(sample >= warn for sample in process_recent):
+                    samples = process_samples
+                    timestamps = process_timestamps
+                    process_selected = True
 
         if len(samples) < required:
             return ValueEvaluation(
@@ -184,8 +226,42 @@ class HighCpuRule(BaseRule):
             "host_cpu_pct": _host_cpu_pct(metrics),
             "active_sessions": _active_sessions(metrics),
             "top_sql_by_cpu": _top_sql_by_cpu(metrics),
-            "source_views": ["V$SYSMETRIC_HISTORY", "V$SQL", "V$SESSION"],
-            "instance_id": db_id,
+            "source_views": (
+                ["Windows process counters", "V$SYSMETRIC_HISTORY", "V$SQL", "V$SESSION"]
+                if process_selected
+                else ["V$SYSMETRIC_HISTORY", "V$SQL", "V$SESSION"]
+            ),
+            "oracle_process_usage_pct": (
+                recent[-1]
+                if process_selected
+                else (
+                    _to_float(
+                        process_metric.get("metadata", {}).get("latest_sample_pct")
+                        if isinstance(process_metric, Mapping)
+                        else getattr(process_metric, "metadata", {}).get("latest_sample_pct")
+                    )
+                    if process_metric is not None
+                    else None
+                )
+            ),
+            "oracle_process_pids": (
+                process_metric.get("metadata", {}).get("process_pids", [])
+                if isinstance(process_metric, Mapping)
+                else (
+                    getattr(process_metric, "metadata", {}).get("process_pids", [])
+                    if isinstance(getattr(process_metric, "metadata", None), Mapping)
+                    else []
+                )
+            ),
+            "oracle_process_names": (
+                process_metric.get("metadata", {}).get("process_names", [])
+                if isinstance(process_metric, Mapping)
+                else (
+                    getattr(process_metric, "metadata", {}).get("process_names", [])
+                    if isinstance(getattr(process_metric, "metadata", None), Mapping)
+                    else []
+                )
+            ),
         }
         threshold = crit if severity is Severity.CRITICAL else warn
         result = self.make_result(

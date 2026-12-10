@@ -52,6 +52,7 @@ WHERE id = 1;
 
 PROMPT
 PROMPT Blocker lock held. Keep this SQL*Plus session open.
-PROMPT Do not COMMIT or ROLLBACK.
-PROMPT Run t4_blocking_session2.sql in a second SQL*Plus window.
+PROMPT Do NOT enter COMMIT or ROLLBACK in this window.
+PROMPT Open a SECOND SQL*Plus window and connect as SYSDBA.
+PROMPT Then run t4_blocking_session2.sql there.
 PROMPT

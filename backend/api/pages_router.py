@@ -284,9 +284,9 @@ def overview(
     metrics = (metrics_payload or {}).get("metrics") or {}
     latest_result = pipeline.latest.get("result")
 
-    cpu_name = "cpu.instance_usage_pct" if "cpu.instance_usage_pct" in metrics else None
+    cpu_name = "cpu.oracle_process_usage_pct" if "cpu.oracle_process_usage_pct" in metrics else None
     if cpu_name is None:
-        cpu_name = "cpu.host_utilization_pct" if "cpu.host_utilization_pct" in metrics else None
+        cpu_name = "cpu.instance_usage_pct" if "cpu.instance_usage_pct" in metrics else None
     if cpu_name is None:
         cpu_name = next((key for key in metrics if "cpu" in key.lower()), None)
 
@@ -348,9 +348,16 @@ def overview(
 
     mttd_seconds = _mean_time_to_detect()
 
+    cpu_level = "normal"
+    if isinstance(cpu_value, (int, float)):
+        if cpu_value >= 90:
+            cpu_level = "critical"
+        elif cpu_value >= 80:
+            cpu_level = "warning"
+
     overview_data = {
         "available": bool(metrics),
-        "refresh_ms": 15000,
+        "refresh_ms": 1000,
         "cpu_history": cpu_history,
         "cpu_history_labels": cpu_history_labels,
         "tablespace_labels": [row["name"] for row in tablespaces],
@@ -371,6 +378,7 @@ def overview(
             "cpu_name": cpu_name,
             "cpu_value": cpu_value,
             "cpu_status": _field(cpu_metric, "status", "UNAVAILABLE"),
+            "cpu_level": cpu_level,
             "tablespaces": tablespaces,
             "open_count": open_count,
             "warning_count": warning_count,

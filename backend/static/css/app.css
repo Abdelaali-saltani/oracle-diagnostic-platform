@@ -1643,6 +1643,10 @@ details > summary {
     line-height: 1;
 }
 
+.cpu-value[data-level="normal"] { color: var(--success); }
+.cpu-value[data-level="warning"] { color: var(--warning); }
+.cpu-value[data-level="critical"] { color: var(--danger); }
+
 .cpu-unit {
     padding-bottom: 6px;
 

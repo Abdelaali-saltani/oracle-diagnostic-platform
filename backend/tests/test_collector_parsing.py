@@ -11,7 +11,11 @@ from types import SimpleNamespace
 
 from backend.collector import cpu_collector, query_collector, session_collector
 from backend.collector.collector import collect_all
-from backend.collector.cpu_collector import CpuCollector, parse_cpu_samples
+from backend.collector.cpu_collector import (
+    CpuCollector,
+    parse_cpu_samples,
+    parse_oracle_process_cpu,
+)
 from backend.database.oracle_connection import OracleUnavailable
 from backend.collector.object_collector import parse_invalid_objects
 from backend.collector.query_collector import (
@@ -454,12 +458,12 @@ def test_cpu_collector_collects_host_usage_and_cpu_count(monkeypatch):
 
 def test_cpu_collector_host_failure_does_not_hide_instance_metric(monkeypatch):
     def fake_run_query(sql, **kwargs):
+        if "Host CPU Utilization" in sql:
+            raise ConnectionError("host metric unavailable")
         if "v$con_sysmetric_history" in sql:
             return [
                 {"usage_pct": 20.0, "sample_time": "2026-01-01T00:02:00+00:00"}
             ]
-        if "Host CPU Utilization" in sql:
-            raise ConnectionError("host metric unavailable")
         if "v$parameter" in sql.lower():
             return [{"cpu_count": 2}]
         raise AssertionError(sql)
@@ -498,3 +502,91 @@ def test_collect_all_isolates_collector_failures():
     assert result.metrics["good.metric"].status is MetricStatus.OK
     assert result.metrics["bad.metric"].status is MetricStatus.FAILED
     assert any("listener refused" in error for error in result.errors)
+
+
+def test_cpu_collector_falls_back_to_host_history(monkeypatch):
+    def fake_run_query(sql, **kwargs):
+        if "v$con_sysmetric_history" in sql:
+            return [
+                {"usage_pct": 10.0, "sample_time": "2026-01-01T00:01:00+00:00"}
+            ]
+        if "Host CPU Utilization" in sql:
+            if "v$sysmetric_history" in sql:
+                return []
+            return []
+        if "v$parameter" in sql.lower():
+            return [{"cpu_count": 4}]
+        raise AssertionError(sql)
+
+    monkeypatch.setattr(cpu_collector, "run_query", fake_run_query)
+    metric = CpuCollector()._host_metric(
+        SimpleNamespace(cpu_sustained_samples=3, oracle_db_id="ORCL"),
+        cpu_count=4,
+    )
+
+    assert metric.status is MetricStatus.OK
+    assert metric.value == 10.0
+    assert metric.metadata["source"] == "V$CON_SYSMETRIC_HISTORY"
+
+
+def test_cpu_collector_derives_host_usage_from_osstat(monkeypatch):
+    snapshots = iter([
+        [
+            {"stat_name": "BUSY_TIME", "value": 100.0},
+            {"stat_name": "IDLE_TIME", "value": 900.0},
+        ],
+        [
+            {"stat_name": "BUSY_TIME", "value": 150.0},
+            {"stat_name": "IDLE_TIME", "value": 950.0},
+        ],
+    ])
+
+    def fake_run_query(sql, **kwargs):
+        if "from v$osstat" in sql.lower():
+            return next(snapshots)
+        if "Host CPU Utilization" in sql:
+            return []
+        raise AssertionError(sql)
+
+    monkeypatch.setattr(cpu_collector, "run_query", fake_run_query)
+    monkeypatch.setattr(cpu_collector.time, "sleep", lambda _: None)
+
+    metric = CpuCollector()._host_metric(
+        SimpleNamespace(cpu_sustained_samples=3, oracle_db_id="ORCL"),
+        cpu_count=4,
+    )
+
+    assert metric.status is MetricStatus.OK
+    assert metric.value == 50.0
+    assert metric.metadata["source"] == "V$OSSTAT"
+
+
+def test_oracle_process_cpu_parsing():
+    rows = [
+        {
+            "name": "ora_pmon_ORCL",
+            "value": 10,
+            "begin_time": "2026-01-01T00:00:00",
+        },
+        {
+            "name": "ora_dbw0_ORCL",
+            "value": 20,
+            "begin_time": "2026-01-01T00:01:00",
+        },
+        {
+            "name": "ora_lgwr_ORCL",
+            "value": 30,
+            "begin_time": "2026-01-01T00:02:00",
+        },
+    ]
+    samples = parse_oracle_process_cpu(rows)
+    assert [sample["value"] for sample in samples] == [10.0, 20.0, 30.0]
+
+
+def test_oracle_process_cpu_parser_sums_windows_processes():
+    output = '[{"pid":5548,"name":"oracle","usage_pct":83.7},{"pid":5550,"name":"oracle","usage_pct":12.3}]'
+    usage, pids, names = parse_oracle_process_cpu(output)
+
+    assert usage == 96.0
+    assert pids == [5548, 5550]
+    assert names == ["oracle"]

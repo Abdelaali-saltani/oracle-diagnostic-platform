@@ -336,6 +336,7 @@
                     id="cpu-value"
                     class="cpu-value"
                     data-has-value="{% if cpu_value is not none %}true{% else %}false{% endif %}"
+                    data-level="{{ cpu_level }}"
                 >
                     {% if cpu_value is not none %}
                         {{ cpu_value }}

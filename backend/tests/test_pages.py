@@ -250,3 +250,33 @@ def test_overview_displays_latest_instance_cpu_sample(client):
     assert 'id="cpu-value"' in response.text
     assert "0.07" in response.text
     assert "cpu.instance_usage_pct" in response.text
+
+
+def test_overview_prefers_oracle_process_cpu(client):
+    collection = CollectionResult(cycle_id="process-cpu-test")
+    collection.add(
+        Metric(
+            name="cpu.instance_usage_pct",
+            value=[0.04, 0.07],
+            status=MetricStatus.OK,
+            unit="%",
+        )
+    )
+    collection.add(
+        Metric(
+            name="cpu.oracle_process_usage_pct",
+            value=[74.0, 82.5],
+            status=MetricStatus.OK,
+            unit="%",
+            metadata={"latest_sample_pct": 82.5, "samples": [{"value": 74.0}, {"value": 82.5}]},
+        )
+    )
+    pipeline.latest["collection"] = collection
+    pipeline.latest["result"] = {"status": "SUCCESS"}
+
+    response = client.get("/", auth=VIEWER)
+
+    assert response.status_code == 200
+    assert 'data-level="warning"' in response.text
+    assert "82.5" in response.text
+    assert "cpu.oracle_process_usage_pct" in response.text

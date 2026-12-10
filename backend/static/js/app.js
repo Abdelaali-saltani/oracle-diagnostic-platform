@@ -708,6 +708,8 @@
      * ------------------------------------------------------
      */
 
+    let cpuChartInstance = null;
+
     function createCpuChart(data) {
         const cpuCanvas =
             document.getElementById(
@@ -765,7 +767,11 @@
             "rgba(198, 40, 40, 0.01)"
         );
 
-        new window.Chart(
+        if (cpuChartInstance) {
+            cpuChartInstance.destroy();
+        }
+
+        cpuChartInstance = new window.Chart(
             cpuCanvas,
             {
                 type: "line",
@@ -915,6 +921,49 @@
                 }
             }
         );
+    }
+
+    function updateCpuChart(entry) {
+        if (!cpuChartInstance || !entry) {
+            return;
+        }
+
+        let values = [];
+        let labels = [];
+        const metadata = entry.metadata || {};
+
+        if (Array.isArray(metadata.samples)) {
+            metadata.samples.forEach(function (sample) {
+                const value = typeof sample === "object"
+                    ? sample.value
+                    : sample;
+                if (isUsableNumber(value)) {
+                    values.push(Number(value));
+                    labels.push(sample.timestamp || sample.collected_at || "");
+                }
+            });
+        } else if (Array.isArray(entry.value)) {
+            values = entry.value.filter(isUsableNumber).map(Number);
+        }
+
+        if (!values.length) {
+            return;
+        }
+
+        cpuChartInstance.data.labels = values.map(function (_, index) {
+            const timestamp = labels[index];
+            if (timestamp) {
+                const date = new Date(timestamp);
+                if (!Number.isNaN(date.getTime())) {
+                    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+                }
+            }
+            return "Sample " + String(index + 1);
+        });
+        cpuChartInstance.data.datasets[0].data = values;
+        cpuChartInstance.data.datasets[1].data = values.map(function () { return 80; });
+        cpuChartInstance.data.datasets[2].data = values.map(function () { return 90; });
+        cpuChartInstance.update("none");
     }
 
 
@@ -1207,8 +1256,12 @@
             cpuValue.dataset.hasValue =
                 "true";
 
-            if (cpuUnit) {
-                cpuUnit.hidden = false;
+            if (numericValue >= 90) {
+                cpuValue.dataset.level = "critical";
+            } else if (numericValue >= 80) {
+                cpuValue.dataset.level = "warning";
+            } else {
+                cpuValue.dataset.level = "normal";
             }
         } else {
             cpuValue.textContent = "N/A";
@@ -1260,9 +1313,9 @@
 
         const interval =
             Math.max(
-                5000,
+                1000,
                 Number(data.refresh_ms) ||
-                    15000
+                    1000
             );
 
         window.setInterval(
@@ -1284,14 +1337,18 @@
                             : {};
 
                     const cpuKey =
-                        Object.prototype.hasOwnProperty.call(metrics, "cpu.instance_usage_pct")
-                            ? "cpu.instance_usage_pct"
+                        Object.prototype.hasOwnProperty.call(metrics, "cpu.oracle_process_usage_pct")
+                            ? "cpu.oracle_process_usage_pct"
                             : (
-                                Object.prototype.hasOwnProperty.call(metrics, "cpu.host_utilization_pct")
-                                    ? "cpu.host_utilization_pct"
-                                    : Object.keys(metrics).find(function (key) {
-                                        return key.toLowerCase().indexOf("cpu") !== -1;
-                                    })
+                                Object.prototype.hasOwnProperty.call(metrics, "cpu.instance_usage_pct")
+                                    ? "cpu.instance_usage_pct"
+                                    : (
+                                        Object.prototype.hasOwnProperty.call(metrics, "cpu.host_utilization_pct")
+                                            ? "cpu.host_utilization_pct"
+                                            : Object.keys(metrics).find(function (key) {
+                                                return key.toLowerCase().indexOf("cpu") !== -1;
+                                            })
+                                    )
                             );
 
                     const entry =
@@ -1321,6 +1378,7 @@
                     }
 
                     updateCpuDisplay(rawValue);
+                    updateCpuChart(entry);
                 } catch (error) {
                     lastUpdated.textContent =
                         "Refresh failed";

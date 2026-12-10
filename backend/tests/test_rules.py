@@ -212,6 +212,33 @@ def test_high_cpu_evidence_ignores_failed_supporting_metrics():
     assert finding.evidence["top_sql_by_cpu"] == []
 
 
+def test_high_cpu_uses_oracle_process_cpu_when_pdb_metric_is_unavailable():
+    evaluation = HighCpuRule().evaluate(
+        {
+            "cpu.instance_usage_pct": metric(
+                "cpu.instance_usage_pct", None, "UNAVAILABLE"
+            ),
+            "cpu.oracle_process_usage_pct": metric(
+                "cpu.oracle_process_usage_pct",
+                [85.0, 92.0, 95.0],
+                metadata={
+                    "source": "Windows process counters",
+                    "process_pids": [5548],
+                    "process_names": ["oracle"],
+                },
+            ),
+        },
+        SETTINGS,
+    )
+
+    assert evaluation.outcome.state is RuleState.EVALUATED
+    assert len(evaluation.findings) == 1
+    finding = evaluation.findings[0]
+    assert finding.incident_type == "HIGH_CPU"
+    assert finding.evidence["oracle_process_usage_pct"] == 95.0
+    assert finding.evidence["oracle_process_pids"] == [5548]
+
+
 # ----------------------------------------------------------------------
 # R2 — tablespaces
 # ----------------------------------------------------------------------
