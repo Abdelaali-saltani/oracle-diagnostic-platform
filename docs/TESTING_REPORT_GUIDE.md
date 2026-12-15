@@ -310,26 +310,40 @@ Cleanup after evidence is captured:
 
 ## 9. R5 — LONG_RUNNING_QUERY
 
-Start:
+Start the workload from SQL*Plus while connected to `ORCLPDB`:
 
 ```sql
 @sql/simulate_incidents/t5_long_query.sql
 ```
 
-Verify active sessions:
+The script intentionally sleeps for 600 seconds. R5's default warning threshold is
+300 seconds, so keep the SQL*Plus command running and wait more than 5 minutes
+before collection.
+
+Verify the active session and execution start time:
 
 ```sql
-SELECT sid, serial#, sql_id, elapsed_time, status
+SELECT sid,
+       serial#,
+       sql_id,
+       sql_exec_start,
+       ROUND((CAST(SYSTIMESTAMP AS DATE) - CAST(sql_exec_start AS DATE)) * 86400, 1)
+           AS exec_seconds,
+       status,
+       event
 FROM v$session
 WHERE status = 'ACTIVE'
   AND sql_id IS NOT NULL
-ORDER BY elapsed_time DESC;
+  AND sql_exec_start IS NOT NULL
+ORDER BY exec_seconds DESC;
 ```
 
-Run collection:
+Do not run collection in the SQL*Plus window that is executing the sleep block.
+Run collection from a separate PowerShell window while the block remains active:
 
 ```powershell
 python scripts/run_collection_once.py --once
+python scripts/run_collection_once.py --once --json
 python -m scripts.record_test_run LONG_RUNNING_QUERY --detected LONG_RUNNING_QUERY --timeout 600 --interval 15
 ```
 
