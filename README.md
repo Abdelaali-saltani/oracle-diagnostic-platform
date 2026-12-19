@@ -95,15 +95,21 @@ work directly to `main`.
 ## Current status
 
 - The project structure exists and the Python environment has been tested.
+- Person 1 (Oracle collection) is implemented: thin-mode connection pool,
+  read-only collectors for instance CPU (`V$SYSMETRIC_HISTORY`), permanent
+  tablespaces with maximum-capacity-aware usage, invalid objects with
+  compilation errors, root-blocker resolution on `V$SESSION`, and active SQL
+  duration from `SQL_EXEC_START`.
+- Person 2 (diagnostic rules) is implemented: the five deterministic rules R1–R5
+  with boundary tests, safe outcomes (`EVALUATED`/`SKIPPED`/`UNAVAILABLE`/
+  `FAILED`) and no automatic execution.
 - Person 3's application layer is implemented: SQLite persistence, incident
   lifecycle, approvals, HTTP Basic auth, monitoring scheduler, FastAPI REST
   API, Jinja2/Bootstrap dashboard, tests and benchmark.
-- Person 1 (Oracle collection) and Person 2 (diagnostic rules) are still in
-  progress. The application starts in a `degraded` state and records failed
-  monitoring cycles until those interfaces are available; it never fabricates
-  metrics or findings.
-- `DIAG_MONITOR` must be created and granted the required read-only Oracle
-  permissions.
+- The application still starts in `degraded` state without Oracle; it never
+  fabricates metrics or findings when the database is unreachable.
+- `DIAG_MONITOR` must be created with `sql/00_create_users.sql` (change the
+  password) and verified with `sql/01_verify_views.sql`.
 
 Run the application after creating `.env` and password hashes:
 
@@ -116,3 +122,21 @@ Open http://127.0.0.1:8000/ (HTTP Basic login) or
 http://127.0.0.1:8000/docs. Do not use `--reload`, which would start a second
 scheduler. See `docs/api.md`, `docs/scheduler.md`, `docs/dashboard.md` and
 `docs/person3_report.md`.
+
+## Oracle setup and verification
+
+```powershell
+# 1. As SYSDBA, edit the password in sql\00_create_users.sql, then:
+sqlplus sys/<sys_password>@localhost:1521/ORCLPDB as sysdba @sql\00_create_users.sql
+
+# 2. Set ORACLE_PASSWORD in .env, then verify views as DIAG_MONITOR:
+python -m scripts.test_oracle_connection
+python -m scripts.run_collection_once
+python -m scripts.evaluate_accuracy
+```
+
+Without Oracle the scripts report a failed connection/collection (non-zero
+exit code) instead of inventing data. With Oracle 19c available, a successful
+cycle collects the five metrics and the rules produce findings according to
+`docs/rules_catalog.md` (thresholds configurable in `.env`, see
+`backend/config.py`).

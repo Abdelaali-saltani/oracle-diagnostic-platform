@@ -90,11 +90,21 @@ def clean_latest():
     pipeline.reset_latest()
 
 
-def test_pipeline_reports_integration_unavailable():
+def test_pipeline_reports_oracle_unavailable_without_fabricating_metrics(monkeypatch):
+    """With no Oracle connection, the cycle fails and no metric is invented."""
+    import backend.collector.collector as collector_module
+
+    def boom():
+        raise ConnectionError("ORA-12541: no listener")
+
+    monkeypatch.setattr(collector_module, "get_connection", boom)
     result = pipeline.run_cycle()
 
     assert result.status == "FAILED"
-    assert "not implemented" in (result.error_message or "").lower()
+    assert "ORA-12541" in (result.error_message or "")
+    assert result.metrics
+    assert all(metric.status.value == "FAILED" for metric in result.metrics.values())
+    assert result.findings == []
     assert pipeline.latest["result"]["status"] == "FAILED"
 
 
@@ -116,6 +126,10 @@ def test_successful_cycle(monkeypatch):
         monkeypatch,
         collect_all=lambda: Collection(metrics=metrics),
         run=lambda metrics, cfg: report,
+    )
+    monkeypatch.setattr(
+        "backend.database.oracle_connection.check_health",
+        lambda *args, **kwargs: {"connected": True},
     )
 
     result = pipeline.run_cycle()

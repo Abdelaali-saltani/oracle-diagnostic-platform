@@ -229,7 +229,13 @@ def run_cycle() -> CycleResult:
         status, ok, failed = _metric_summary(metrics)
         error_message = None
         if status == "FAILED":
-            error_message = "No usable metrics were collected"
+            errors = _get(collection, "errors", None) or []
+            detail = str(errors[0]) if errors else None
+            error_message = (
+                f"No usable metrics were collected: {detail}"
+                if detail
+                else "No usable metrics were collected"
+            )
         elif status == "PARTIAL":
             error_message = f"{failed} metric(s) failed or were unavailable"
 
