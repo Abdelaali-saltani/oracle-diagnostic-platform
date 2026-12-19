@@ -11,6 +11,21 @@
 - Oracle driver: python-oracledb Thin mode
 - Oracle Instant Client is not required
 
+## Quick start (Windows, recommended)
+
+```bat
+git clone https://github.com/Abdelaali-saltani/oracle-diagnostic-platform.git
+cd oracle-diagnostic-platform
+git switch feature/api-dashboard   :: branch containing the API + dashboard
+setup.bat                          :: .venv + deps + .env + password hashes
+start_front.bat                    :: starts the server and opens the browser
+```
+
+`setup.bat` is idempotent: re-running it keeps the existing `.venv`, `.env`
+and password hashes. The application also starts without Oracle (degraded
+mode); fill `ORACLE_PASSWORD` in your local `.env` when Person 1's collector
+is available. Manual steps below remain valid.
+
 ## Clone the repository
 
 ```
